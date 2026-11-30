@@ -5973,10 +5973,10 @@ describe('classifyItems', () => {
     // guidHash and linkHash end up identical. Matching should still work since
     // the GUID strategy runs first and finds a unique match.
     it('should match when guid and link are identical strings', () => {
-      const url = 'https://example.com/post-1'
+      const postUrl = 'https://example.com/post-1'
       const feedItem = {
-        guid: url,
-        link: url,
+        guid: postUrl,
+        link: postUrl,
         title: 'Post 1',
         content: 'New content',
       }
@@ -5985,8 +5985,8 @@ describe('classifyItems', () => {
         existingItems: [
           makeMatchable({
             id: 'existing-1',
-            guid: url,
-            link: url,
+            guid: postUrl,
+            link: postUrl,
             title: 'Post 1',
             content: 'Old content',
           }),
