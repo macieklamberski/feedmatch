@@ -299,8 +299,8 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value)).toEqual(expected)
   })
 
-  it.todo('should pass cleanUrlFn to URL-based normalizers', () => {
-    // computeItemHashes(item, cleanUrlFn) with utm-tagged guid, link, and enclosure
+  it.todo('should pass matchUrlFn to URL-based normalizers', () => {
+    // computeItemHashes(item, matchUrlFn) with utm-tagged guid, link, and enclosure
     // URLs should produce the same guidHash, linkHash, and enclosureHash as the
     // equivalent item whose URLs have no utm params.
   })

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { type Nullish, t } from 'trousse'
 import { fingerprintMeta, fingerprintPrefixByLevel, hashMeta } from './constants.js'
 import locales from './locales.json' with { type: 'json' }
-import type { CleanUrlFn, FingerprintLevel, ItemHashes, NewItem } from './types.js'
+import type { FingerprintLevel, ItemHashes, MatchUrlFn, NewItem } from './types.js'
 
 export {
   isMediaEnclosure,
@@ -136,7 +136,7 @@ export const resolveFingerprintLevel = (
 // (absent or empty source data).
 export const computeItemHashes = <TItem extends NewItem>(
   item: TItem,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): ItemHashes => {
   const hashes: ItemHashes = {
     guidHash: null,
@@ -150,7 +150,7 @@ export const computeItemHashes = <TItem extends NewItem>(
   }
 
   for (const meta of hashMeta) {
-    const normalized = meta.normalizeFn(item, cleanUrlFn)
+    const normalized = meta.normalizeFn(item, matchUrlFn)
 
     if (normalized) {
       hashes[meta.key] = generateHash(normalized)

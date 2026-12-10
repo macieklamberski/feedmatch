@@ -10,7 +10,7 @@ import {
   trimString,
   videoExtensions,
 } from 'trousse'
-import type { CleanUrlFn, Enclosure } from './types.js'
+import type { Enclosure, MatchUrlFn } from './types.js'
 
 const normalizeOptions: NormalizeOptions = {
   stripScheme: true,
@@ -33,34 +33,34 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
 
 // Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
 // (garbage). Guard against that with a trim check.
-const safeNormalizeUrl = (value: string, cleanUrlFn?: CleanUrlFn): string | undefined => {
+const safeNormalizeUrl = (value: string, matchUrlFn?: MatchUrlFn): string | undefined => {
   const trimmed = trimString(value)
 
   if (!trimmed) {
     return
   }
 
-  return normalizeUrl(cleanUrlFn ? cleanUrlFn(trimmed) : trimmed, normalizeOptions)
+  return normalizeUrl(matchUrlFn ? matchUrlFn(trimmed) : trimmed, normalizeOptions)
 }
 
 // Normalize link for hashing to prevent duplicates from URL variations like http vs https, trailing
 // slashes, www prefix, UTM params, etc.
 export const normalizeLinkForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!link) {
     return
   }
 
-  return safeNormalizeUrl(link, cleanUrlFn)
+  return safeNormalizeUrl(link, matchUrlFn)
 }
 
 // Normalize link preserving fragment for disambiguation. Applies same normalization as
 // normalizeLinkForHashing but keeps the fragment intact.
 export const normalizeLinkWithFragmentForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!link) {
     return
@@ -72,27 +72,27 @@ export const normalizeLinkWithFragmentForHashing = (
     return
   }
 
-  return normalizeUrl(cleanUrlFn ? cleanUrlFn(trimmed) : trimmed, normalizeWithFragmentOptions)
+  return normalizeUrl(matchUrlFn ? matchUrlFn(trimmed) : trimmed, normalizeWithFragmentOptions)
 }
 
 // Normalize link fragment for hashing. Only returns a value when link contains '#': without a
 // fragment, normalization produces the same string as linkHash, making a separate hash wasteful.
 export const normalizeLinkFragmentForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!link?.includes('#')) {
     return
   }
 
-  return normalizeLinkWithFragmentForHashing(link, cleanUrlFn)
+  return normalizeLinkWithFragmentForHashing(link, matchUrlFn)
 }
 
 // Normalize GUID for hashing. 70% of GUIDs are URLs: normalize those the same way as links. Non-URL
 // GUIDs are opaque strings, just trimmed.
 export const normalizeGuidForHashing = (
   guid: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!guid) {
     return
@@ -105,8 +105,8 @@ export const normalizeGuidForHashing = (
   }
 
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    // biome-ignore lint/nursery/useNullishCoalescing: A cleanUrlFn can reduce the url to an empty string, which falls back to the raw guid.
-    return normalizeLinkForHashing(trimmed, cleanUrlFn) || trimmed
+    // biome-ignore lint/nursery/useNullishCoalescing: A matchUrlFn can reduce the url to an empty string, which falls back to the raw guid.
+    return normalizeLinkForHashing(trimmed, matchUrlFn) || trimmed
   }
 
   return trimmed
@@ -117,7 +117,7 @@ export const normalizeGuidForHashing = (
 // guidHash.
 export const normalizeGuidFragmentForHashing = (
   guid: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!guid) {
     return
@@ -133,7 +133,7 @@ export const normalizeGuidFragmentForHashing = (
     return
   }
 
-  return normalizeLinkWithFragmentForHashing(guid, cleanUrlFn)
+  return normalizeLinkWithFragmentForHashing(guid, matchUrlFn)
 }
 
 // MIME type prefixes that mark an enclosure as real audio/video media.
@@ -220,7 +220,7 @@ export const isMediaEnclosure = (enclosures: Nullish<Array<Enclosure>>): boolean
 // false duplicates over time.
 export const normalizeEnclosureForHashing = (
   enclosures: Nullish<Array<Enclosure>>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   const url = selectEnclosure(enclosures)?.url
 
@@ -228,7 +228,7 @@ export const normalizeEnclosureForHashing = (
     return
   }
 
-  return safeNormalizeUrl(url, cleanUrlFn)
+  return safeNormalizeUrl(url, matchUrlFn)
 }
 
 // Matches whitespace that still needs collapsing: a whitespace character that is not a plain space,

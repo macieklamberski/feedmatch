@@ -122,7 +122,7 @@ describe('composeIncomingItems', () => {
     expect(composeIncomingItems(value)).toEqual(expected)
   })
 
-  it.todo('should pass cleanUrlFn through to hash computation', () => {
+  it.todo('should pass matchUrlFn through to hash computation', () => {
     // composeIncomingItems(items, stripUtm) with a utm-tagged link should produce
     // the same linkHash as the equivalent item whose link has no utm params.
   })
@@ -2182,6 +2182,34 @@ describe('classifyItems', () => {
     })
 
     it('should dedup two items whose links normalize to the same value', () => {
+      const feedItemA = {
+        link: 'https://example.com/post?utm_source=rss',
+        title: 'Post',
+      }
+      const feedItemB = {
+        link: 'http://www.example.com/post/',
+        title: 'Post',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItemA, feedItemB],
+        existingItems: [],
+        matchUrlFn: stripUtm,
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...feedItemA, ...computeItemHashes(feedItemA, stripUtm) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'link',
+      }
+
+      expect(classifyItems(value)).toEqual(expected)
+    })
+
+    it('should read the deprecated cleanUrlFn when no matchUrlFn is given', () => {
       const feedItemA = {
         link: 'https://example.com/post?utm_source=rss',
         title: 'Post',
