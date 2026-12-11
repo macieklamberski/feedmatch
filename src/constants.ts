@@ -47,7 +47,7 @@ export const hashMeta = [
     isStrongHash: true,
     isMatchable: true,
     isContent: false,
-    normalizeFn: (item, cleanUrlFn) => normalizeGuidForHashing(item.guid, cleanUrlFn),
+    normalizeFn: (item, matchUrlFn) => normalizeGuidForHashing(item.guid, matchUrlFn),
     level: 'guid',
   },
   {
@@ -57,7 +57,7 @@ export const hashMeta = [
     isStrongHash: false,
     isMatchable: false,
     isContent: false,
-    normalizeFn: (item, cleanUrlFn) => normalizeGuidFragmentForHashing(item.guid, cleanUrlFn),
+    normalizeFn: (item, matchUrlFn) => normalizeGuidFragmentForHashing(item.guid, matchUrlFn),
     level: 'guidFragment',
   },
   {
@@ -67,7 +67,7 @@ export const hashMeta = [
     isStrongHash: true,
     isMatchable: true,
     isContent: false,
-    normalizeFn: (item, cleanUrlFn) => normalizeLinkForHashing(item.link, cleanUrlFn),
+    normalizeFn: (item, matchUrlFn) => normalizeLinkForHashing(item.link, matchUrlFn),
     level: 'link',
   },
   {
@@ -77,7 +77,7 @@ export const hashMeta = [
     isStrongHash: false,
     isMatchable: false,
     isContent: false,
-    normalizeFn: (item, cleanUrlFn) => normalizeLinkFragmentForHashing(item.link, cleanUrlFn),
+    normalizeFn: (item, matchUrlFn) => normalizeLinkFragmentForHashing(item.link, matchUrlFn),
     level: 'linkFragment',
   },
   {
@@ -87,7 +87,7 @@ export const hashMeta = [
     isStrongHash: true,
     isMatchable: true,
     isContent: true,
-    normalizeFn: (item, cleanUrlFn) => normalizeEnclosureForHashing(item.enclosures, cleanUrlFn),
+    normalizeFn: (item, matchUrlFn) => normalizeEnclosureForHashing(item.enclosures, matchUrlFn),
     level: 'enclosure',
   },
   {

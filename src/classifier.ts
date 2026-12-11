@@ -20,7 +20,6 @@ import { isMediaEnclosure } from './normalize.js'
 import type {
   ClassifyItemsInput,
   ClassifyItemsResult,
-  CleanUrlFn,
   Enclosure,
   ExistingItem,
   FingerprintedItem,
@@ -30,6 +29,7 @@ import type {
   ItemHashes,
   ItemIdLike,
   MatchResult,
+  MatchUrlFn,
   NewItem,
   ReconcileInsertsResult,
   UpdateAction,
@@ -330,10 +330,10 @@ export const scoreItem = (hashes: ItemHashes): number => {
 
 export const composeIncomingItems = <T extends NewItem>(
   items: Array<T>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): Array<IncomingItem<T>> => {
   return items.map((item) => {
-    const hashes = computeItemHashes(item, cleanUrlFn)
+    const hashes = computeItemHashes(item, matchUrlFn)
 
     // publishedAt is typed Date, but feeds and parsers deliver date strings and Invalid Dates, and
     // downstream comparisons call .getTime() directly. Coerce a real value to a valid Date or null
@@ -388,7 +388,8 @@ export const deduplicateItemsByFingerprint = <T extends NewItem>(
 export const classifyItems = <T extends NewItem>(
   input: ClassifyItemsInput<T>,
 ): ClassifyItemsResult<T> => {
-  const { newItems, fingerprintLevel: inputLevel, cleanUrlFn, dateProximityDays } = input
+  const { newItems, fingerprintLevel: inputLevel, dateProximityDays } = input
+  const matchUrlFn = input.matchUrlFn ?? input.cleanUrlFn
 
   // Coerce existing publishedAt the same way as incoming (see composeIncomingItems): comparisons
   // call .getTime() on both sides, so both must be a valid Date or absent for change detection and
@@ -401,7 +402,7 @@ export const classifyItems = <T extends NewItem>(
     return { ...item, publishedAt: coerceDate(item.publishedAt) }
   })
 
-  const incomingItems = composeIncomingItems(newItems, cleanUrlFn)
+  const incomingItems = composeIncomingItems(newItems, matchUrlFn)
 
   // Compute profile early: used for both pre-match exclusion and final classification. Uses raw
   // (not deduped) incoming hashes; duplicates lower uniqueness slightly, which is conservative

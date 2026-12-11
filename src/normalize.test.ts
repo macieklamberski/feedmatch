@@ -45,14 +45,14 @@ describe('normalizeLinkForHashing', () => {
     expect(normalizeLinkForHashing('https://example.com/post#section')).toBe('example.com/post')
   })
 
-  it('should strip utm params with a cleanUrlFn', () => {
+  it('should strip utm params with a matchUrlFn', () => {
     const value = 'https://example.com/post?utm_source=rss'
     const expected = 'example.com/post'
 
     expect(normalizeLinkForHashing(value, stripUtm)).toBe(expected)
   })
 
-  it('should keep tracking params without a cleanUrlFn', () => {
+  it('should keep tracking params without a matchUrlFn', () => {
     const value = 'https://example.com/post?utm_source=rss'
     const expected = 'example.com/post?utm_source=rss'
 

@@ -1,7 +1,10 @@
 import type { Nullish } from 'trousse'
 import type { fingerprintLevels, HashMetaMatchableEntry } from './constants.js'
 
-export type CleanUrlFn = (url: string) => string
+export type MatchUrlFn = (url: string) => string
+
+/** @deprecated Use `MatchUrlFn` instead. */
+export type CleanUrlFn = MatchUrlFn
 
 export type FingerprintLevel = (typeof fingerprintLevels)[number]
 
@@ -59,7 +62,7 @@ export type HashMeta = {
   isStrongHash: boolean
   isMatchable: boolean
   isContent: boolean
-  normalizeFn: (item: NewItem, cleanUrlFn?: CleanUrlFn) => string | undefined
+  normalizeFn: (item: NewItem, matchUrlFn?: MatchUrlFn) => string | undefined
   level?: FingerprintLevel
 }
 
@@ -192,7 +195,9 @@ export type ClassifyItemsInput<T extends NewItem = NewItem> = {
   newItems: Array<T>
   existingItems: Array<ExistingItem>
   fingerprintLevel?: FingerprintLevel
-  cleanUrlFn?: CleanUrlFn
+  matchUrlFn?: MatchUrlFn
+  /** @deprecated Use `matchUrlFn` instead. */
+  cleanUrlFn?: MatchUrlFn
   dateProximityDays?: number
 }
 
