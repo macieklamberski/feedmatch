@@ -489,13 +489,13 @@ describe('findMatchCandidates', () => {
     const value = makeHashes({ guidHash: 'guid-x' })
     const existing = [makeExistingItem({ id: 'a', guidHash: 'guid-1' })]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should return empty array for empty existing items', () => {
     const value = makeHashes({ guidHash: 'guid-1' })
 
-    expect(findMatchCandidates(value, [])).toEqual([])
+    expect(findMatchCandidates(value, [])).toHaveLength(0)
   })
 
   it('should not match on summaryHash', () => {
@@ -505,7 +505,7 @@ describe('findMatchCandidates', () => {
       makeExistingItem({ id: 'b', summaryHash: 'sum-2' }),
     ]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should not match on contentHash', () => {
@@ -515,7 +515,7 @@ describe('findMatchCandidates', () => {
       makeExistingItem({ id: 'b', contentHash: 'cnt-2' }),
     ]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should not match on titleHash when strong hashes present', () => {
@@ -525,28 +525,28 @@ describe('findMatchCandidates', () => {
     })
     const existing = [makeExistingItem({ id: 'a', titleHash: 'title-1' })]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should not match on guidFragmentHash', () => {
     const value = makeHashes({ guidFragmentHash: 'gf-1' })
     const existing = [makeExistingItem({ id: 'a', guidFragmentHash: 'gf-1' })]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should not match on linkFragmentHash', () => {
     const value = makeHashes({ linkFragmentHash: 'lf-1' })
     const existing = [makeExistingItem({ id: 'a', linkFragmentHash: 'lf-1' })]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 
   it('should not match on null hash values', () => {
     const value = makeHashes()
     const existing = [makeExistingItem({ id: 'a', guidHash: null, linkHash: null })]
 
-    expect(findMatchCandidates(value, existing)).toEqual([])
+    expect(findMatchCandidates(value, existing)).toHaveLength(0)
   })
 })
 
@@ -610,7 +610,7 @@ describe('buildMatchIndex', () => {
       titleHash: 'title-1',
     })
 
-    expect(findCandidates(value)).toEqual([])
+    expect(findCandidates(value)).toHaveLength(0)
   })
 
   it('should not match on summaryHash', () => {
@@ -618,7 +618,7 @@ describe('buildMatchIndex', () => {
     const findCandidates = buildMatchIndex(existing)
     const value = makeHashes({ summaryHash: 'sum-1' })
 
-    expect(findCandidates(value)).toEqual([])
+    expect(findCandidates(value)).toHaveLength(0)
   })
 
   it('should return empty array when no matches', () => {
@@ -626,14 +626,14 @@ describe('buildMatchIndex', () => {
     const findCandidates = buildMatchIndex(existing)
     const value = makeHashes({ guidHash: 'guid-x' })
 
-    expect(findCandidates(value)).toEqual([])
+    expect(findCandidates(value)).toHaveLength(0)
   })
 
   it('should return empty array for empty existing items', () => {
     const findCandidates = buildMatchIndex([])
     const value = makeHashes({ guidHash: 'guid-1' })
 
-    expect(findCandidates(value)).toEqual([])
+    expect(findCandidates(value)).toHaveLength(0)
   })
 })
 
@@ -1968,7 +1968,7 @@ describe('applyCandidateFilters', () => {
       matchPolicy: { guidReliable: false, linkReliable: true, dateProximityDays: 7 },
     })
 
-    expect(result).toEqual([])
+    expect(result).toHaveLength(0)
   })
 
   it('should apply filters sequentially', () => {
@@ -2024,7 +2024,7 @@ describe('applyCandidateFilters', () => {
       matchPolicy: { guidReliable: false, linkReliable: true, dateProximityDays: 7 },
     })
 
-    expect(result).toEqual([])
+    expect(result).toHaveLength(0)
   })
 
   it('should pass correct context to filter evaluate function', () => {

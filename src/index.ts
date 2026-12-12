@@ -34,6 +34,7 @@ export type {
   ItemHashes,
   ItemIdLike,
   MatchedBy,
+  MatchUrlFn,
   NewItem,
   UpdateAction,
 } from './types.js'

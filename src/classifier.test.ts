@@ -125,13 +125,13 @@ describe('composeIncomingItems', () => {
     expect(composeIncomingItems(value)).toEqual(expected)
   })
 
-  it.todo('should pass cleanUrlFn through to hash computation', () => {
+  it.todo('should pass matchUrlFn through to hash computation', () => {
     // composeIncomingItems(items, stripUtm) with a utm-tagged link should produce
     // the same linkHash as the equivalent item whose link has no utm params.
   })
 
   it('should return empty array for empty input', () => {
-    expect(composeIncomingItems([])).toEqual([])
+    expect(composeIncomingItems([])).toHaveLength(0)
   })
 })
 
@@ -170,11 +170,11 @@ describe('buildFingerprints', () => {
   it('should return empty array when no items have fingerprint', () => {
     const value: Array<IncomingItem> = [{ ...makeHashes() }]
 
-    expect(buildFingerprints(value, 'guid')).toEqual([])
+    expect(buildFingerprints(value, 'guid')).toHaveLength(0)
   })
 
   it('should return empty array for empty input', () => {
-    expect(buildFingerprints([], 'guid')).toEqual([])
+    expect(buildFingerprints([], 'guid')).toHaveLength(0)
   })
 })
 
@@ -249,7 +249,7 @@ describe('deduplicateItemsByFingerprint', () => {
   })
 
   it('should return empty array for empty input', () => {
-    expect(deduplicateItemsByFingerprint([])).toEqual([])
+    expect(deduplicateItemsByFingerprint([])).toHaveLength(0)
   })
 })
 
@@ -2514,6 +2514,34 @@ describe('classifyItems', () => {
     })
 
     it('should dedup two items whose links normalize to the same value', async () => {
+      const feedItemA = {
+        link: 'https://example.com/post?utm_source=rss',
+        title: 'Post',
+      }
+      const feedItemB = {
+        link: 'http://www.example.com/post/',
+        title: 'Post',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItemA, feedItemB],
+        existingItems: [],
+        matchUrlFn: stripUtm,
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...feedItemA, ...computeItemHashes(feedItemA, stripUtm) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'link',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should read the deprecated cleanUrlFn when no matchUrlFn is given', async () => {
       const feedItemA = {
         link: 'https://example.com/post?utm_source=rss',
         title: 'Post',
@@ -6588,7 +6616,7 @@ describe('classifyItems', () => {
       const result = await classifyItems(value)
       const summary = result.updates.map((update) => [update.existingItemId, update.matchedBy])
 
-      expect(result.inserts).toEqual([])
+      expect(result.inserts).toHaveLength(0)
       expect(summary).toEqual([
         ['matched', 'guid'],
         ['unmatched', 'fallback'],
@@ -6626,7 +6654,7 @@ describe('classifyItems', () => {
       const summary = result.updates.map((update) => [update.existingItemId, update.matchedBy])
 
       expect(summary).toEqual([['reconciled', 'link']])
-      expect(candidateIds).toEqual([])
+      expect(candidateIds).toHaveLength(0)
     })
 
     it('should default the window to 2 days and widen it with fallbackWindowDays', async () => {
@@ -8784,7 +8812,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.updates).toEqual([])
+    expect(result.updates).toHaveLength(0)
     expect(result.inserts).toHaveLength(2)
     expect(result.fingerprintLevel).toBe('title')
     expect(result.inserts[0]?.fingerprintHash).not.toBe(result.inserts[1]?.fingerprintHash)
@@ -8807,7 +8835,7 @@ describe('classifyItems enclosure exclusion', () => {
     })
 
     expect(scanOne.inserts).toHaveLength(1)
-    expect(scanTwo.inserts).toEqual([])
+    expect(scanTwo.inserts).toHaveLength(0)
     expect(scanTwo.updates).toHaveLength(1)
     expect(scanTwo.updates[0]?.matchedBy).toBe('enclosure')
   })
@@ -8830,7 +8858,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.inserts).toEqual([])
+    expect(result.inserts).toHaveLength(0)
     expect(result.updates).toHaveLength(1)
     expect(result.updates[0]?.matchedBy).toBe('enclosure')
   })
@@ -8851,7 +8879,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.updates).toEqual([])
+    expect(result.updates).toHaveLength(0)
     expect(result.inserts).toHaveLength(2)
     expect(result.fingerprintLevel).toBe('enclosure')
     expect(result.inserts[0]?.fingerprintHash).not.toBe(result.inserts[1]?.fingerprintHash)
@@ -8878,7 +8906,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.updates).toEqual([])
+    expect(result.updates).toHaveLength(0)
     expect(result.inserts).toHaveLength(1)
   })
 
@@ -8903,7 +8931,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.updates).toEqual([])
+    expect(result.updates).toHaveLength(0)
     expect(result.inserts).toHaveLength(1)
   })
 
@@ -8932,7 +8960,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.inserts).toEqual([])
+    expect(result.inserts).toHaveLength(0)
     expect(result.updates).toHaveLength(1)
     expect(result.updates[0]?.existingItemId).toBe('existing-1')
   })
@@ -8966,7 +8994,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.inserts).toEqual([])
+    expect(result.inserts).toHaveLength(0)
     expect(result.updates).toHaveLength(1)
     expect(result.updates[0]?.existingItemId).toBe('existing-a')
   })
@@ -9018,7 +9046,7 @@ describe('classifyItems enclosure exclusion', () => {
 
     const result = await classifyItems(value)
 
-    expect(result.inserts).toEqual([])
+    expect(result.inserts).toHaveLength(0)
     expect(result.updates).toHaveLength(1)
   })
 })
