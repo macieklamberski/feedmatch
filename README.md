@@ -69,3 +69,29 @@ const { inserts, updates } = classifyItems({
 | 7 | Match | Each incoming item is run through a strategy chain against the screened existing items, with candidate filters to reject false positives: guid → link → enclosure → title when links are trusted, guid → enclosure → link → title otherwise. Guid matches on a trusted-guid feed are exempt from the date proximity window, so republished items with a bumped date stay updates. |
 | 8 | Classify | Matched items become updates when any hash differs, or when the incoming item carries a publishedAt that differs from the stored one; unmatched items become inserts. |
 | 9 | Reconcile | Inserts that are identical to an existing item except for guid or link are reclassified as updates, handling feeds with unstable identifiers. A shared link needs no date agreement; a match on text alone does, when both sides carry a date. Several stored copies that all match by link narrow to the most recent one. |
+
+## Migrating from 2.x to 3.x
+
+### `classifyItems` returns a promise
+
+Await the result.
+
+```typescript
+// 2.x
+const { inserts, updates } = classifyItems({ newItems, existingItems })
+
+// 3.x
+const { inserts, updates } = await classifyItems({ newItems, existingItems })
+```
+
+### `cleanUrlFn` is removed
+
+Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
+
+```typescript
+// 2.x
+classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
+
+// 3.x
+await classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
+```
