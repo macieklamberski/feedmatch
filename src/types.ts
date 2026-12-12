@@ -3,9 +3,6 @@ import type { fingerprintLevels, HashMetaMatchableEntry } from './constants.js'
 
 export type MatchUrlFn = (url: string) => string
 
-/** @deprecated Use `MatchUrlFn` instead. */
-export type CleanUrlFn = MatchUrlFn
-
 export type FingerprintLevel = (typeof fingerprintLevels)[number]
 
 export type ItemIdLike = string | number
@@ -196,8 +193,6 @@ export type ClassifyItemsInput<T extends NewItem = NewItem> = {
   existingItems: Array<ExistingItem>
   fingerprintLevel?: FingerprintLevel
   matchUrlFn?: MatchUrlFn
-  /** @deprecated Use `matchUrlFn` instead. */
-  cleanUrlFn?: MatchUrlFn
   dateProximityDays?: number
 }
 
