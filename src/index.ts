@@ -24,6 +24,8 @@ export type {
   ClassifyItemsResult,
   Enclosure,
   ExistingItem,
+  FallbackMatchContext,
+  FallbackMatchFn,
   FingerprintedItem,
   FingerprintLevel,
   IncomingItem,
