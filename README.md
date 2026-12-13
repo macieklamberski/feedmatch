@@ -76,6 +76,10 @@ const { inserts, updates } = classifyItems({
 
 Version 3.x requires Node.js 22 or later.
 
+### feedcanon is no longer a peer dependency
+
+3.x does not use feedcanon. Remove it from your dependencies if nothing else needs it.
+
 ### `cleanUrlFn` is removed
 
 Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
@@ -112,11 +116,11 @@ An update matched by `matchItemFn` has `matchedBy: 'custom'`. A `switch` that ha
 
 ### feedcanon is a peer dependency
 
-2.x takes feedcanon 2.x as a peer dependency, so install it next to feedmatch. 3.x does not use feedcanon, so you can remove it there if nothing else needs it.
+2.x takes feedcanon 2.x as a peer dependency, so install it next to feedmatch.
 
 ### Tracking params are no longer stripped
 
-1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn` in 2.x, or as `matchUrlFn` in 3.x.
+1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn`. urlpurifier's `stripTrackingParams` has that shape: `cleanUrlFn: stripTrackingParams`.
 
 ### Stored hashes can change
 
