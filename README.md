@@ -93,3 +93,68 @@ const { inserts, updates } = await classifyItems({
 - A match comes back as an update with `matchedBy: 'fallback'`. When two incoming items pick the same candidate, both stay inserts.
 - When the function throws, `classifyItems` rejects. Catch inside the function to keep the insert.
 - Pass recent existing items too, not only those found by a hash lookup, or the item the function is looking for will not be in the list.
+
+## Migration
+
+### From 2.x to 3.x
+
+#### Node.js 22 is required
+
+Version 3.x requires Node.js 22 or later.
+
+#### feedcanon is no longer a peer dependency
+
+3.x does not use feedcanon. Remove it from your dependencies if nothing else needs it.
+
+#### `cleanUrlFn` is removed
+
+Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
+
+```typescript
+// 2.x
+classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
+
+// 3.x
+classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
+```
+
+#### `classifyItems` returns a promise
+
+`classifyItems` is async, so the optional `fallbackMatchFn` can call a database or a service. Await the result.
+
+```typescript
+// 2.x
+const { inserts, updates } = classifyItems({ newItems, existingItems })
+
+// 3.x
+const { inserts, updates } = await classifyItems({ newItems, existingItems })
+```
+
+#### `matchedBy` has a new value
+
+An update matched by `fallbackMatchFn` has `matchedBy: 'fallback'`. A `switch` that handles every `matchedBy` value needs a case for it.
+
+### From 1.x to 2.x
+
+#### ES modules only
+
+2.x ships ES modules only. Replace `require('feedmatch')` with `import`. CommonJS code that cannot switch can use `await import('feedmatch')`, and Node.js 22.12 and later can also load it with `require()`.
+
+#### feedcanon is a peer dependency
+
+2.x takes feedcanon 2.x as a peer dependency, so install it next to feedmatch.
+
+#### Tracking params are no longer stripped
+
+1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn`. [urlpurifier](https://github.com/macieklamberski/urlpurifier)'s `stripTrackingParams` has that shape: `cleanUrlFn: stripTrackingParams`.
+
+#### Stored hashes can change
+
+Hashes computed by 1.x can differ from the ones 2.x computes for the same item:
+
+- A link or enclosure URL with tracking params, unless your function strips the same ones.
+- A title that is not in Unicode NFC, since 2.x normalizes it first.
+- An item with several enclosures, since 2.x picks a media enclosure over an image and leaves decorative images out.
+
+An item matches through any one of its hashes, so a changed hash matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
+||||||| b506f05
