@@ -8,7 +8,7 @@ import {
   excludeEnclosureFromIdentity,
   findReconciliationCandidate,
   hasAmbiguousIdentity,
-  matchFallbackInserts,
+  matchRemainingInserts,
   reconcileInserts,
   scoreItem,
 } from './classifier.js'
@@ -17,12 +17,12 @@ import type {
   ClassifyItemsInput,
   ClassifyItemsResult,
   ExistingItem,
-  FallbackMatchContext,
   FingerprintedItem,
   FingerprintLevel,
   IncomingItem,
   InsertAction,
   ItemHashes,
+  MatchItemContext,
   MatchResult,
   NewItem,
 } from './types.js'
@@ -1547,7 +1547,7 @@ describe('reconcileInserts', () => {
   })
 })
 
-describe('matchFallbackInserts', () => {
+describe('matchRemainingInserts', () => {
   const makeInsert = (guid: string, publishedAt?: Date): InsertAction => {
     return {
       item: makeIncoming({ guidHash: guid, publishedAt }),
@@ -1560,45 +1560,45 @@ describe('matchFallbackInserts', () => {
   }
 
   describe('happy paths', () => {
-    it('should turn an insert into a fallback update when fallbackMatchFn returns a candidate id', async () => {
+    it('should turn an insert into a custom update when matchItemFn returns a candidate id', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-02T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
-      const expected: Awaited<ReturnType<typeof matchFallbackInserts>> = {
-        fallbackInserts: [],
-        fallbackUpdates: [
+      const expected: Awaited<ReturnType<typeof matchRemainingInserts>> = {
+        remainingInserts: [],
+        customUpdates: [
           {
             item: insert.item,
             fingerprintHash: 'fp-new-guid',
             existingItemId: 'existing-1',
-            matchedBy: 'fallback',
+            matchedBy: 'custom',
           },
         ],
       }
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: async () => 'existing-1',
-        fallbackWindowDays: 2,
+        matchItemFn: async () => 'existing-1',
+        candidateWindowDays: 2,
       })
 
       expect(result).toEqual(expected)
     })
 
-    it('should accept a synchronous fallbackMatchFn', async () => {
+    it('should accept a synchronous matchItemFn', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => 'existing-1',
-        fallbackWindowDays: 2,
+        matchItemFn: () => 'existing-1',
+        candidateWindowDays: 2,
       })
 
-      expect(result.fallbackUpdates).toHaveLength(1)
+      expect(result.customUpdates).toHaveLength(1)
     })
 
     it('should match a numeric id returned as a string and keep the stored id', async () => {
@@ -1608,24 +1608,24 @@ describe('matchFallbackInserts', () => {
         guidHash: 'old-guid',
         publishedAt: new Date('2024-01-01T00:00:00Z'),
       })
-      const expected: Awaited<ReturnType<typeof matchFallbackInserts>> = {
-        fallbackInserts: [],
-        fallbackUpdates: [
+      const expected: Awaited<ReturnType<typeof matchRemainingInserts>> = {
+        remainingInserts: [],
+        customUpdates: [
           {
             item: insert.item,
             fingerprintHash: 'fp-new-guid',
             existingItemId: 42,
-            matchedBy: 'fallback',
+            matchedBy: 'custom',
           },
         ],
       }
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => '42',
-        fallbackWindowDays: 2,
+        matchItemFn: () => '42',
+        candidateWindowDays: 2,
       })
 
       expect(result).toEqual(expected)
@@ -1636,16 +1636,16 @@ describe('matchFallbackInserts', () => {
       const inWindow = makeCandidate('in-window', new Date('2024-01-08T00:00:00Z'))
       const outOfWindow = makeCandidate('out-of-window', new Date('2024-01-07T23:59:59Z'))
       const claimed = makeCandidate('claimed', new Date('2024-01-10T00:00:00Z'))
-      const contexts: Array<FallbackMatchContext> = []
+      const contexts: Array<MatchItemContext> = []
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [inWindow, outOfWindow, claimed],
         claimedExistingIds: new Set(['claimed']),
-        fallbackMatchFn: (context) => {
+        matchItemFn: (context) => {
           contexts.push(context)
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(contexts).toEqual([{ incoming: insert.item, candidates: [inWindow] }])
@@ -1653,64 +1653,64 @@ describe('matchFallbackInserts', () => {
   })
 
   describe('sad paths', () => {
-    it('should keep the insert when fallbackMatchFn returns nothing', async () => {
+    it('should keep the insert when matchItemFn returns nothing', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => undefined,
-        fallbackWindowDays: 2,
+        matchItemFn: () => undefined,
+        candidateWindowDays: 2,
       })
 
-      expect(result).toEqual({ fallbackInserts: [insert], fallbackUpdates: [] })
+      expect(result).toEqual({ remainingInserts: [insert], customUpdates: [] })
     })
 
-    it('should keep the insert when fallbackMatchFn returns null', async () => {
+    it('should keep the insert when matchItemFn returns null', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => null,
-        fallbackWindowDays: 2,
+        matchItemFn: () => null,
+        candidateWindowDays: 2,
       })
 
-      expect(result).toEqual({ fallbackInserts: [insert], fallbackUpdates: [] })
+      expect(result).toEqual({ remainingInserts: [insert], customUpdates: [] })
     })
 
-    it('should keep the insert when fallbackMatchFn returns an id outside the candidates', async () => {
+    it('should keep the insert when matchItemFn returns an id outside the candidates', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-10T00:00:00Z'))
       const inWindow = makeCandidate('in-window', new Date('2024-01-10T00:00:00Z'))
       const outOfWindow = makeCandidate('out-of-window', new Date('2023-01-01T00:00:00Z'))
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [inWindow, outOfWindow],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => 'out-of-window',
-        fallbackWindowDays: 2,
+        matchItemFn: () => 'out-of-window',
+        candidateWindowDays: 2,
       })
 
-      expect(result).toEqual({ fallbackInserts: [insert], fallbackUpdates: [] })
+      expect(result).toEqual({ remainingInserts: [insert], customUpdates: [] })
     })
 
-    it('should propagate an error thrown by fallbackMatchFn', () => {
+    it('should propagate an error thrown by matchItemFn', () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
       const throwing = () => {
-        return matchFallbackInserts({
+        return matchRemainingInserts({
           inserts: [insert],
           existingItems: [existing],
           claimedExistingIds: new Set(),
-          fallbackMatchFn: () => {
+          matchItemFn: () => {
             throw new Error('Classifier unavailable')
           },
-          fallbackWindowDays: 2,
+          candidateWindowDays: 2,
         })
       }
 
@@ -1719,62 +1719,62 @@ describe('matchFallbackInserts', () => {
   })
 
   describe('edge cases', () => {
-    it('should not call fallbackMatchFn when no candidate is within the window', async () => {
+    it('should not call matchItemFn when no candidate is within the window', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-10T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
       let callCount = 0
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => {
+        matchItemFn: () => {
           callCount++
 
           return 'existing-1'
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(callCount).toBe(0)
-      expect(result).toEqual({ fallbackInserts: [insert], fallbackUpdates: [] })
+      expect(result).toEqual({ remainingInserts: [insert], customUpdates: [] })
     })
 
-    it('should not call fallbackMatchFn when fallbackWindowDays is NaN', async () => {
+    it('should not call matchItemFn when candidateWindowDays is NaN', async () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
       let callCount = 0
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => {
+        matchItemFn: () => {
           callCount++
 
           return 'existing-1'
         },
-        fallbackWindowDays: Number.NaN,
+        candidateWindowDays: Number.NaN,
       })
 
       expect(callCount).toBe(0)
     })
 
-    it('should not call fallbackMatchFn for an insert without publishedAt', async () => {
+    it('should not call matchItemFn for an insert without publishedAt', async () => {
       const insert = makeInsert('new-guid')
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
       let callCount = 0
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => {
+        matchItemFn: () => {
           callCount++
 
           return 'existing-1'
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(callCount).toBe(0)
@@ -1784,16 +1784,16 @@ describe('matchFallbackInserts', () => {
       const insert = makeInsert('new-guid', new Date('2024-01-01T00:00:00Z'))
       const dated = makeCandidate('dated', new Date('2024-01-01T00:00:00Z'))
       const dateless = makeCandidate('dateless')
-      const contexts: Array<FallbackMatchContext> = []
+      const contexts: Array<MatchItemContext> = []
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [dated, dateless],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: (context) => {
+        matchItemFn: (context) => {
           contexts.push(context)
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(contexts).toEqual([{ incoming: insert.item, candidates: [dated] }])
@@ -1805,16 +1805,16 @@ describe('matchFallbackInserts', () => {
       const other = makeCandidate('other', new Date('2024-01-01T00:00:00Z'))
       let callCount = 0
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [owner, other],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => {
+        matchItemFn: () => {
           callCount++
 
           return 'other'
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(callCount).toBe(0)
@@ -1841,16 +1841,16 @@ describe('matchFallbackInserts', () => {
       })
       let callCount = 0
 
-      await matchFallbackInserts({
+      await matchRemainingInserts({
         inserts: [insert],
         existingItems: [owner, other],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => {
+        matchItemFn: () => {
           callCount++
 
           return 'other'
         },
-        fallbackWindowDays: 2,
+        candidateWindowDays: 2,
       })
 
       expect(callCount).toBe(0)
@@ -1861,15 +1861,15 @@ describe('matchFallbackInserts', () => {
       const second = makeInsert('new-guid-2', new Date('2024-01-01T00:00:00Z'))
       const existing = makeCandidate('existing-1', new Date('2024-01-01T00:00:00Z'))
 
-      const result = await matchFallbackInserts({
+      const result = await matchRemainingInserts({
         inserts: [first, second],
         existingItems: [existing],
         claimedExistingIds: new Set(),
-        fallbackMatchFn: () => 'existing-1',
-        fallbackWindowDays: 2,
+        matchItemFn: () => 'existing-1',
+        candidateWindowDays: 2,
       })
 
-      expect(result).toEqual({ fallbackInserts: [first, second], fallbackUpdates: [] })
+      expect(result).toEqual({ remainingInserts: [first, second], customUpdates: [] })
     })
   })
 })
@@ -6596,8 +6596,8 @@ describe('classifyItems', () => {
     })
   })
 
-  describe('fallback matching', () => {
-    it('should offer unmatched inserts to fallbackMatchFn and skip claimed existing items', async () => {
+  describe('custom matching', () => {
+    it('should offer unmatched inserts to matchItemFn and skip claimed existing items', async () => {
       const matched = makeMatchable({ id: 'matched', guid: 'guid-1', title: 'First post' })
       const unmatched = makeMatchable({ id: 'unmatched', guid: 'guid-2', title: 'Second post' })
       const publishedAt = new Date('2024-01-01T00:00:00Z')
@@ -6610,7 +6610,7 @@ describe('classifyItems', () => {
           { ...matched, publishedAt },
           { ...unmatched, publishedAt },
         ],
-        fallbackMatchFn: ({ candidates }) => candidates[0].id,
+        matchItemFn: ({ candidates }) => candidates[0].id,
       }
 
       const result = await classifyItems(value)
@@ -6619,7 +6619,7 @@ describe('classifyItems', () => {
       expect(result.inserts).toHaveLength(0)
       expect(summary).toEqual([
         ['matched', 'guid'],
-        ['unmatched', 'fallback'],
+        ['unmatched', 'custom'],
       ])
     })
 
@@ -6645,7 +6645,7 @@ describe('classifyItems', () => {
           { guid: 'other-guid', title: 'Second post', publishedAt },
         ],
         existingItems: [{ ...reconciled, publishedAt }],
-        fallbackMatchFn: ({ candidates }) => {
+        matchItemFn: ({ candidates }) => {
           candidateIds.push(candidates.map((candidate) => candidate.id))
         },
       }
@@ -6657,18 +6657,18 @@ describe('classifyItems', () => {
       expect(candidateIds).toHaveLength(0)
     })
 
-    it('should default the window to 2 days and widen it with fallbackWindowDays', async () => {
+    it('should default the window to 2 days and widen it with candidateWindowDays', async () => {
       const existing = makeMatchable({ id: 'existing-1', guid: 'guid-1', title: 'Old title' })
       const value: ClassifyItemsInput = {
         newItems: [
           { guid: 'guid-2', title: 'New title', publishedAt: new Date('2024-01-04T00:00:00Z') },
         ],
         existingItems: [{ ...existing, publishedAt: new Date('2024-01-01T00:00:00Z') }],
-        fallbackMatchFn: () => 'existing-1',
+        matchItemFn: () => 'existing-1',
       }
 
       const narrow = await classifyItems(value)
-      const wide = await classifyItems({ ...value, fallbackWindowDays: 7 })
+      const wide = await classifyItems({ ...value, candidateWindowDays: 7 })
 
       expect(narrow.updates).toHaveLength(0)
       expect(wide.updates).toHaveLength(1)

@@ -22,13 +22,13 @@ import type {
   ClassifyItemsResult,
   Enclosure,
   ExistingItem,
-  FallbackMatchFn,
   FingerprintedItem,
   FingerprintLevel,
   IncomingItem,
   InsertAction,
   ItemHashes,
   ItemIdLike,
+  MatchItemFn,
   MatchResult,
   MatchUrlFn,
   NewItem,
@@ -316,28 +316,28 @@ export const excludeCandidateEnclosure = (
   return { ...candidate, enclosureHash: null }
 }
 
-type MatchFallbackInsertsContext<T extends NewItem> = {
+type MatchRemainingInsertsContext<T extends NewItem> = {
   inserts: Array<InsertAction<T>>
   existingItems: Array<ExistingItem>
   claimedExistingIds: Set<ItemIdLike>
-  fallbackMatchFn: FallbackMatchFn<T>
-  fallbackWindowDays: number
+  matchItemFn: MatchItemFn<T>
+  candidateWindowDays: number
 }
 
-type MatchFallbackInsertsResult<T extends NewItem> = {
-  fallbackInserts: Array<InsertAction<T>>
-  fallbackUpdates: Array<UpdateAction<T>>
+type MatchRemainingInsertsResult<T extends NewItem> = {
+  remainingInserts: Array<InsertAction<T>>
+  customUpdates: Array<UpdateAction<T>>
 }
 
-// Offer each remaining insert to fallbackMatchFn along with the unclaimed existing items published
+// Offer each remaining insert to matchItemFn along with the unclaimed existing items published
 // within the window. Items without publishedAt are skipped on both sides. Same one-to-one rule as
 // reconcileInserts.
-export const matchFallbackInserts = async <T extends NewItem>(
-  context: MatchFallbackInsertsContext<T>,
-): Promise<MatchFallbackInsertsResult<T>> => {
-  const windowMs = context.fallbackWindowDays * 24 * 60 * 60 * 1000
+export const matchRemainingInserts = async <T extends NewItem>(
+  context: MatchRemainingInsertsContext<T>,
+): Promise<MatchRemainingInsertsResult<T>> => {
+  const windowMs = context.candidateWindowDays * 24 * 60 * 60 * 1000
 
-  const findFallbackMatch = async (insert: InsertAction<T>): Promise<ItemIdLike | undefined> => {
+  const findCustomMatch = async (insert: InsertAction<T>): Promise<ItemIdLike | undefined> => {
     const incomingTime = insert.item.publishedAt?.getTime()
 
     if (isNullish(incomingTime)) {
@@ -377,7 +377,7 @@ export const matchFallbackInserts = async <T extends NewItem>(
       return
     }
 
-    const matchedId = await context.fallbackMatchFn({ incoming: insert.item, candidates })
+    const matchedId = await context.matchItemFn({ incoming: insert.item, candidates })
 
     if (isNullish(matchedId)) {
       return
@@ -390,7 +390,7 @@ export const matchFallbackInserts = async <T extends NewItem>(
     return matched?.id
   }
 
-  const matchedIds = await Promise.all(context.inserts.map(findFallbackMatch))
+  const matchedIds = await Promise.all(context.inserts.map(findCustomMatch))
   const insertCountByTarget = new Map<ItemIdLike, number>()
 
   for (const matchedId of matchedIds) {
@@ -399,26 +399,26 @@ export const matchFallbackInserts = async <T extends NewItem>(
     }
   }
 
-  const fallbackInserts: Array<InsertAction<T>> = []
-  const fallbackUpdates: Array<UpdateAction<T>> = []
+  const remainingInserts: Array<InsertAction<T>> = []
+  const customUpdates: Array<UpdateAction<T>> = []
 
   for (let i = 0; i < context.inserts.length; i++) {
     const matchedId = matchedIds[i]
 
     if (isNullish(matchedId) || insertCountByTarget.get(matchedId) !== 1) {
-      fallbackInserts.push(context.inserts[i])
+      remainingInserts.push(context.inserts[i])
       continue
     }
 
-    fallbackUpdates.push({
+    customUpdates.push({
       item: context.inserts[i].item,
       fingerprintHash: context.inserts[i].fingerprintHash,
       existingItemId: matchedId,
-      matchedBy: 'fallback',
+      matchedBy: 'custom',
     })
   }
 
-  return { fallbackInserts, fallbackUpdates }
+  return { remainingInserts, customUpdates }
 }
 
 // Score an item by how many hash slots are populated, weighted by signal strength.
@@ -662,7 +662,7 @@ export const classifyItems = async <T extends NewItem>(
     claimedExistingIds,
   )
 
-  if (!input.fallbackMatchFn) {
+  if (!input.matchItemFn) {
     return {
       inserts: reconciledInserts,
       updates: [...updates, ...reconciledUpdates],
@@ -674,17 +674,17 @@ export const classifyItems = async <T extends NewItem>(
     claimedExistingIds.add(update.existingItemId)
   }
 
-  const { fallbackInserts, fallbackUpdates } = await matchFallbackInserts({
+  const { remainingInserts, customUpdates } = await matchRemainingInserts({
     inserts: reconciledInserts,
     existingItems,
     claimedExistingIds,
-    fallbackMatchFn: input.fallbackMatchFn,
-    fallbackWindowDays: input.fallbackWindowDays ?? 2,
+    matchItemFn: input.matchItemFn,
+    candidateWindowDays: input.candidateWindowDays ?? 2,
   })
 
   return {
-    inserts: fallbackInserts,
-    updates: [...updates, ...reconciledUpdates, ...fallbackUpdates],
+    inserts: remainingInserts,
+    updates: [...updates, ...reconciledUpdates, ...customUpdates],
     fingerprintLevel: resolvedLevel,
   }
 }
