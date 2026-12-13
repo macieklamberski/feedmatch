@@ -22,9 +22,10 @@ export {
 export type {
   ClassifyItemsInput,
   ClassifyItemsResult,
-  CleanUrlFn,
   Enclosure,
   ExistingItem,
+  FallbackMatchContext,
+  FallbackMatchFn,
   FingerprintedItem,
   FingerprintLevel,
   IncomingItem,
