@@ -72,18 +72,6 @@ const { inserts, updates } = classifyItems({
 
 ## Migrating from 2.x to 3.x
 
-### `classifyItems` returns a promise
-
-Await the result.
-
-```typescript
-// 2.x
-const { inserts, updates } = classifyItems({ newItems, existingItems })
-
-// 3.x
-const { inserts, updates } = await classifyItems({ newItems, existingItems })
-```
-
 ### `cleanUrlFn` is removed
 
 Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
@@ -93,5 +81,5 @@ Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place o
 classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
 
 // 3.x
-await classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
+classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
 ```
