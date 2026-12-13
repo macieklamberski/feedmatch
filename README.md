@@ -72,6 +72,10 @@ const { inserts, updates } = classifyItems({
 
 ## Migrating from 2.x to 3.x
 
+### Node.js 22 is required
+
+Version 3.x requires Node.js 22 or later.
+
 ### `cleanUrlFn` is removed
 
 Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
