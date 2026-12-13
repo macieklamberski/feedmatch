@@ -87,3 +87,27 @@ classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
 // 3.x
 classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
 ```
+
+## Migrating from 1.x to 2.x
+
+### ES modules only
+
+2.x ships ES modules only. Replace `require('feedmatch')` with `import`. CommonJS code that cannot switch can use `await import('feedmatch')`, and Node.js 22.12 and later can also load it with `require()`.
+
+### feedcanon is a peer dependency
+
+2.x takes feedcanon 2.x as a peer dependency, so install it next to feedmatch. 3.x does not use feedcanon, so you can remove it there if nothing else needs it.
+
+### Tracking params are no longer stripped
+
+1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn` in 2.x, or as `matchUrlFn` in 3.x.
+
+### Stored hashes can change
+
+Hashes computed by 1.x can differ from the ones 2.x computes for the same item:
+
+- A link or enclosure URL with tracking params, unless your function strips the same ones.
+- A title that is not in Unicode NFC, since 2.x normalizes it first.
+- An item with several enclosures, since 2.x picks a media enclosure over an image and leaves decorative images out.
+
+An item matches through any one of its hashes, so a changed hash matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
