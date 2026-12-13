@@ -1,7 +1,7 @@
-import type { Nullish } from 'trousse'
+import type { MatchUrlFn, Nullish } from 'trousse'
 import type { fingerprintLevels, HashMetaMatchableEntry } from './constants.js'
 
-export type MatchUrlFn = (url: string) => string
+export type { MatchUrlFn } from 'trousse'
 
 export type FingerprintLevel = (typeof fingerprintLevels)[number]
 
