@@ -96,7 +96,7 @@ export type FeedProfile = { [Key in MatchSignal]: FeedProfileSignal }
 // so are excluded.
 export type MatchSignal = HashMetaMatchableEntry['level']
 
-export type MatchedBy = MatchSignal | 'reconciled' | 'custom'
+export type MatchedBy = MatchSignal | 'reconciled' | 'fallback'
 
 export type MatchResult = {
   match: ExistingItem
@@ -191,13 +191,13 @@ export type UpdateFilter = {
   shouldUpdate: (context: UpdateFilterContext) => boolean
 }
 
-export type MatchItemContext<T extends NewItem = NewItem> = {
+export type FallbackMatchContext<T extends NewItem = NewItem> = {
   incoming: IncomingItem<T>
   candidates: Array<ExistingItem>
 }
 
-export type MatchItemFn<T extends NewItem = NewItem> = (
-  context: MatchItemContext<T>,
+export type FallbackMatchFn<T extends NewItem = NewItem> = (
+  context: FallbackMatchContext<T>,
 ) => MaybePromise<Nullish<ItemIdLike>>
 
 export type ClassifyItemsInput<T extends NewItem = NewItem> = {
@@ -208,8 +208,8 @@ export type ClassifyItemsInput<T extends NewItem = NewItem> = {
   /** @deprecated Use `matchUrlFn` instead. */
   cleanUrlFn?: MatchUrlFn
   dateProximityDays?: number
-  matchItemFn?: MatchItemFn<T>
-  candidateWindowDays?: number
+  fallbackMatchFn?: FallbackMatchFn<T>
+  fallbackWindowDays?: number
 }
 
 export type ClassifyItemsResult<T extends NewItem = NewItem> = {
