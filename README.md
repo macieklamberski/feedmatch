@@ -120,7 +120,7 @@ An update matched by `matchItemFn` has `matchedBy: 'custom'`. A `switch` that ha
 
 ### Tracking params are no longer stripped
 
-1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn`. urlpurifier's `stripTrackingParams` has that shape: `cleanUrlFn: stripTrackingParams`.
+1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn`. [urlpurifier](https://github.com/macieklamberski/urlpurifier)'s `stripTrackingParams` has that shape: `cleanUrlFn: stripTrackingParams`.
 
 ### Stored hashes can change
 
