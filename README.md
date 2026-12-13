@@ -108,7 +108,7 @@ Version 3.x requires Node.js 22 or later.
 
 #### `cleanUrlFn` is removed
 
-Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
+Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. The rename alone does not change hashes.
 
 ```typescript
 // 2.x
@@ -134,6 +134,12 @@ const { inserts, updates } = await classifyItems({ newItems, existingItems })
 
 An update matched by `fallbackMatchFn` has `matchedBy: 'fallback'`. A `switch` that handles every `matchedBy` value needs a case for it.
 
+#### Stored enclosure hashes can change
+
+3.x recognizes more file extensions when it picks the enclosure to hash. These now count as audio or video: `.aif`, `.aiff`, `.amr`, `.mid`, `.midi`, `.mka`, `.weba`, `.wma`, `.3gp`, `.flv`, `.mpeg`, `.mpg`, `.ogv` and `.wmv`. These now count as images: `.heic`, `.heif` and `.jxl`.
+
+An item with an enclosure in one of these formats can hash differently than in 2.x, since its enclosure may now be picked first or count as media. An item matches through any one of its hashes, so this matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
+
 ### From 1.x to 2.x
 
 #### ES modules only
@@ -157,4 +163,3 @@ Hashes computed by 1.x can differ from the ones 2.x computes for the same item:
 - An item with several enclosures, since 2.x picks a media enclosure over an image and leaves decorative images out.
 
 An item matches through any one of its hashes, so a changed hash matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
-||||||| b506f05
