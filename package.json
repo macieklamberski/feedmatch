@@ -32,7 +32,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "prepare": "lefthook install",
@@ -41,7 +41,7 @@
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "kvalita": "^1.47.2",
-    "trousse": "^3.21.0",
+    "trousse": "^4.1.0",
     "tsdown": "0.23.8"
   }
 }

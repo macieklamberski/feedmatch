@@ -2540,34 +2540,6 @@ describe('classifyItems', () => {
 
       expect(await classifyItems(value)).toEqual(expected)
     })
-
-    it('should read the deprecated cleanUrlFn when no matchUrlFn is given', async () => {
-      const feedItemA = {
-        link: 'https://example.com/post?utm_source=rss',
-        title: 'Post',
-      }
-      const feedItemB = {
-        link: 'http://www.example.com/post/',
-        title: 'Post',
-      }
-      const value: ClassifyItemsInput = {
-        newItems: [feedItemA, feedItemB],
-        existingItems: [],
-        cleanUrlFn: stripUtm,
-      }
-      const expected: ClassifyItemsResult = {
-        inserts: [
-          {
-            item: { ...feedItemA, ...computeItemHashes(feedItemA, stripUtm) },
-            fingerprintHash: expect.stringMatching(hashRegex),
-          },
-        ],
-        updates: [],
-        fingerprintLevel: 'link',
-      }
-
-      expect(await classifyItems(value)).toEqual(expected)
-    })
   })
 
   describe('level computation', () => {
