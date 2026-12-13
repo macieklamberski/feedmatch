@@ -70,17 +70,19 @@ const { inserts, updates } = classifyItems({
 | 8 | Classify | Matched items become updates when any hash differs, or when the incoming item carries a publishedAt that differs from the stored one; unmatched items become inserts. |
 | 9 | Reconcile | Inserts that are identical to an existing item except for guid or link are reclassified as updates, handling feeds with unstable identifiers. A shared link needs no date agreement; a match on text alone does, when both sides carry a date. Several stored copies that all match by link narrow to the most recent one. |
 
-## Migrating from 2.x to 3.x
+## Migration
 
-### Node.js 22 is required
+### From 2.x to 3.x
+
+#### Node.js 22 is required
 
 Version 3.x requires Node.js 22 or later.
 
-### feedcanon is no longer a peer dependency
+#### feedcanon is no longer a peer dependency
 
 3.x does not use feedcanon. Remove it from your dependencies if nothing else needs it.
 
-### `cleanUrlFn` is removed
+#### `cleanUrlFn` is removed
 
 Pass the same function as `matchUrlFn`, and use the `MatchUrlFn` type in place of `CleanUrlFn`. Hashes do not change, so stored items need no rehash.
 
@@ -92,7 +94,7 @@ classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
 classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
 ```
 
-### `classifyItems` returns a promise
+#### `classifyItems` returns a promise
 
 `classifyItems` is async, so the optional `matchItemFn` can call a database or a service. Await the result.
 
@@ -104,25 +106,25 @@ const { inserts, updates } = classifyItems({ newItems, existingItems })
 const { inserts, updates } = await classifyItems({ newItems, existingItems })
 ```
 
-### `matchedBy` has a new value
+#### `matchedBy` has a new value
 
 An update matched by `matchItemFn` has `matchedBy: 'custom'`. A `switch` that handles every `matchedBy` value needs a case for it.
 
-## Migrating from 1.x to 2.x
+### From 1.x to 2.x
 
-### ES modules only
+#### ES modules only
 
 2.x ships ES modules only. Replace `require('feedmatch')` with `import`. CommonJS code that cannot switch can use `await import('feedmatch')`, and Node.js 22.12 and later can also load it with `require()`.
 
-### feedcanon is a peer dependency
+#### feedcanon is a peer dependency
 
 2.x takes feedcanon 2.x as a peer dependency, so install it next to feedmatch.
 
-### Tracking params are no longer stripped
+#### Tracking params are no longer stripped
 
 1.x removed feedcanon's default tracking params, such as `utm_source`, from links and enclosure URLs before hashing them. 2.x hashes the URLs as they are. To keep the stripping, pass a function that removes them as `cleanUrlFn`. [urlpurifier](https://github.com/macieklamberski/urlpurifier)'s `stripTrackingParams` has that shape: `cleanUrlFn: stripTrackingParams`.
 
-### Stored hashes can change
+#### Stored hashes can change
 
 Hashes computed by 1.x can differ from the ones 2.x computes for the same item:
 
