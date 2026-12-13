@@ -22,7 +22,6 @@ export {
 export type {
   ClassifyItemsInput,
   ClassifyItemsResult,
-  CleanUrlFn,
   Enclosure,
   ExistingItem,
   FingerprintedItem,

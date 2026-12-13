@@ -388,8 +388,7 @@ export const deduplicateItemsByFingerprint = <T extends NewItem>(
 export const classifyItems = <T extends NewItem>(
   input: ClassifyItemsInput<T>,
 ): ClassifyItemsResult<T> => {
-  const { newItems, fingerprintLevel: inputLevel, dateProximityDays } = input
-  const matchUrlFn = input.matchUrlFn ?? input.cleanUrlFn
+  const { newItems, fingerprintLevel: inputLevel, matchUrlFn, dateProximityDays } = input
 
   // Coerce existing publishedAt the same way as incoming (see composeIncomingItems): comparisons
   // call .getTime() on both sides, so both must be a valid Date or absent for change detection and
