@@ -88,6 +88,22 @@ classifyItems({ newItems, existingItems, cleanUrlFn: removeUtmParams })
 classifyItems({ newItems, existingItems, matchUrlFn: removeUtmParams })
 ```
 
+### `classifyItems` returns a promise
+
+`classifyItems` is async, so the optional `matchItemFn` can call a database or a service. Await the result.
+
+```typescript
+// 2.x
+const { inserts, updates } = classifyItems({ newItems, existingItems })
+
+// 3.x
+const { inserts, updates } = await classifyItems({ newItems, existingItems })
+```
+
+### `matchedBy` has a new value
+
+An update matched by `matchItemFn` has `matchedBy: 'custom'`. A `switch` that handles every `matchedBy` value needs a case for it.
+
 ## Migrating from 1.x to 2.x
 
 ### ES modules only
