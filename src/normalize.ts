@@ -1,8 +1,10 @@
 import {
   audioExtensions,
+  collapseWhitespace,
   composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
+  isHttpUrl,
   isPresent,
   type NormalizeOptions,
   type Nullish,
@@ -125,7 +127,7 @@ export const normalizeGuidForHashing = (
     return
   }
 
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+  if (isHttpUrl(trimmed)) {
     // biome-ignore lint/nursery/useNullishCoalescing: A matchUrlFn can reduce the url to an empty string, which falls back to the raw guid.
     return normalizeLinkForHashing(trimmed, matchUrlFn) || trimmed
   }
@@ -146,7 +148,7 @@ export const normalizeGuidFragmentForHashing = (
 
   const trimmed = guid.trim()
 
-  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+  if (!isHttpUrl(trimmed)) {
     return
   }
 
@@ -252,37 +254,12 @@ export const normalizeEnclosureForHashing = (
   return safeNormalizeUrl(url, matchUrlFn)
 }
 
-// Matches whitespace that still needs collapsing: a whitespace character that is not a plain space,
-// or two spaces in a row.
-const needsCollapseRegex = /[^\S ]| {2}/
-const collapseRegex = /\s+/g
-
-// Trim and collapse whitespace runs into single spaces, keeping letter case. Most feed strings are
-// already clean, so the test skips the replace and its allocation for them.
-export const normalizeWhitespace = (text: Nullish<string>): string | undefined => {
-  if (!text) {
-    return
-  }
-
-  const trimmed = trimString(text)
-
-  if (!trimmed) {
-    return
-  }
-
-  if (!needsCollapseRegex.test(trimmed)) {
-    return trimmed
-  }
-
-  return trimmed.replace(collapseRegex, ' ')
-}
-
 // Collapse whitespace and lowercase for text-based hashing (title). Lowercasing keeps title
 // matching tolerant to casing drift in feeds without guids/links. NFC keeps visually identical
 // titles with different codepoint sequences (precomposed é vs e + combining acute) from hashing
 // differently.
 export const normalizeTextForHashing = (text: Nullish<string>): string | undefined => {
-  return normalizeWhitespace(text)?.normalize('NFC').toLowerCase()
+  return collapseWhitespace(text)?.normalize('NFC').toLowerCase()
 }
 
 // Normalize HTML content for hashing (summary, content). Keeps letter case and tags: these hashes
@@ -290,5 +267,5 @@ export const normalizeTextForHashing = (text: Nullish<string>): string | undefin
 // wrongly-cased image URL that 404s on a case-sensitive server). Lowercasing made such fixes
 // hash-identical, so the corrected content was never written to the existing item.
 export const normalizeHtmlForHashing = (html: Nullish<string>): string | undefined => {
-  return normalizeWhitespace(html)
+  return collapseWhitespace(html)
 }

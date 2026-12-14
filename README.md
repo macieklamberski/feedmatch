@@ -140,6 +140,12 @@ An update matched by `fallbackMatchFn` has `matchedBy: 'fallback'`. A `switch` t
 
 An item with an enclosure in one of these formats can hash differently than in 2.x, since its enclosure may now be picked first or count as media. An item matches through any one of its hashes, so this matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
 
+#### Stored GUID hashes can change once
+
+3.x reads a GUID as a url whenever it parses as an http or https url. A GUID with an uppercase scheme, such as `HTTP://example.com/post/1`, or with no slashes after the scheme, such as `http:example.com/post/1`, was hashed as an opaque string before 3.0.2. It is now normalized like a link and hashes as `example.com/post/1`.
+
+An item with such a GUID gets a new GUID hash once. It still matches through its link or another hash, so this matters only when no other hash matches. To be safe, recompute the stored hashes with `computeItemHashes` after upgrading.
+
 ### From 1.x to 2.x
 
 #### ES modules only
