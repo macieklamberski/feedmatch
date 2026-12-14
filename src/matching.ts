@@ -1,4 +1,4 @@
-import { isNullish, isPresent } from 'trousse'
+import { isNullish, isPresent, setKey } from 'trousse'
 import { hashMeta, signalHashKeys, uniqueIdentifierThreshold } from './constants.js'
 import { hasStrongHash } from './hashes.js'
 import type {
@@ -68,7 +68,7 @@ export const computeFeedProfile = (
           uniquenessRate: Math.min(existing.uniquenessRate, incoming.uniquenessRate),
         }
 
-    profile[signal] = { existing, incoming, effective }
+    setKey(profile, signal, { existing, incoming, effective })
   }
 
   return profile as FeedProfile
