@@ -305,6 +305,66 @@ describe('computeItemHashes', () => {
     // equivalent item whose URLs have no utm params.
   })
 
+  it('should leave linkHash null when matchUrlFn answers an empty string', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const expected: ItemHashes = {
+      guidHash: null,
+      guidFragmentHash: null,
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, () => '')).toEqual(expected)
+  })
+
+  it('should hash the raw url guid when matchUrlFn answers an empty string', () => {
+    const value: NewItem = { guid: 'https://example.com/post' }
+    const expected: ItemHashes = {
+      guidHash: '061128ccde4ce4703519b9b2e51c036d',
+      guidFragmentHash: null,
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, () => '')).toEqual(expected)
+  })
+
+  it('should hash the link as given when matchUrlFn returns a promise', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = (url: string) => Promise.resolve(url)
+    const expected: ItemHashes = {
+      guidHash: null,
+      guidFragmentHash: null,
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a promise.
+    expect(computeItemHashes(value, matchUrlFn)).toEqual(expected)
+  })
+
+  it('should throw what matchUrlFn throws', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => {
+      throw new Error('Matcher unavailable')
+    }
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('Matcher unavailable')
+  })
+
   it('should compute only guidHash when only guid present', () => {
     const value: NewItem = { guid: 'abc-123' }
     const expected = {
