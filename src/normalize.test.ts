@@ -9,7 +9,6 @@ import {
   normalizeLinkFragmentForHashing,
   normalizeLinkWithFragmentForHashing,
   normalizeTextForHashing,
-  normalizeWhitespace,
   selectEnclosure,
 } from './normalize.js'
 import type { Enclosure } from './types.js'
@@ -218,8 +217,18 @@ describe('normalizeGuidForHashing', () => {
     expect(normalizeGuidForHashing('https://')).toBe('https://')
   })
 
-  it('should treat uppercase-scheme guid as opaque string', () => {
-    expect(normalizeGuidForHashing('HTTPS://example.com/post')).toBe('HTTPS://example.com/post')
+  it('should normalize an uppercase-scheme guid like a link', () => {
+    const value = 'HTTP://example.com/post/1'
+    const expected = 'example.com/post/1'
+
+    expect(normalizeGuidForHashing(value)).toBe(expected)
+  })
+
+  it('should normalize a guid with no slashes after the scheme like a link', () => {
+    const value = 'http:example.com/post/1'
+    const expected = 'example.com/post/1'
+
+    expect(normalizeGuidForHashing(value)).toBe(expected)
   })
 
   it('should treat protocol-relative guid as opaque string', () => {
@@ -259,6 +268,13 @@ describe('normalizeGuidFragmentForHashing', () => {
 
   it('should return undefined when guid is URL without fragment', () => {
     expect(normalizeGuidFragmentForHashing('https://example.com/page')).toBeUndefined()
+  })
+
+  it('should normalize an uppercase-scheme guid with hash', () => {
+    const value = 'HTTPS://example.com/page#item1'
+    const expected = 'example.com/page#item1'
+
+    expect(normalizeGuidFragmentForHashing(value)).toBe(expected)
   })
 
   it('should return undefined when guid is non-URL even with hash', () => {
@@ -454,6 +470,48 @@ describe('normalizeHtmlForHashing', () => {
     expect(lowercase).not.toBe(capitalized)
   })
 
+  it('should collapse tabs and newlines', () => {
+    const value = 'Hello\t\nWorld'
+    const expected = 'Hello World'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
+  it('should collapse non-breaking space runs', () => {
+    const value = 'Hello\u00a0\u00a0World'
+    const expected = 'Hello World'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
+  it('should collapse ideographic spaces', () => {
+    const value = '\u3000Hello\u3000\u3000World\u3000'
+    const expected = 'Hello World'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
+  it('should keep the next-line control character', () => {
+    const value = 'Hello\u0085World'
+    const expected = 'Hello\u0085World'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
+  it('should keep an edge next-line control character', () => {
+    const value = 'Hello World\u0085'
+    const expected = 'Hello World\u0085'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
+  it('should keep zero-width spaces', () => {
+    const value = 'Hello\u200b\u200bWorld'
+    const expected = 'Hello\u200b\u200bWorld'
+
+    expect(normalizeHtmlForHashing(value)).toBe(expected)
+  })
+
   it('should produce equal values for whitespace-only differences', () => {
     const spaced = normalizeHtmlForHashing('<p>Hello   World</p>')
     const collapsed = normalizeHtmlForHashing('<p>Hello World</p>')
@@ -475,56 +533,6 @@ describe('normalizeHtmlForHashing', () => {
 
   it('should return undefined for null input', () => {
     expect(normalizeHtmlForHashing(null)).toBeUndefined()
-  })
-})
-
-describe('normalizeWhitespace', () => {
-  it('should trim and collapse whitespace while keeping case', () => {
-    expect(normalizeWhitespace('  Hello   World  ')).toBe('Hello World')
-  })
-
-  it('should collapse tabs and newlines', () => {
-    expect(normalizeWhitespace('Hello\t\nWorld')).toBe('Hello World')
-  })
-
-  it('should return undefined for undefined input', () => {
-    expect(normalizeWhitespace(undefined)).toBeUndefined()
-  })
-
-  it('should return undefined for empty string', () => {
-    expect(normalizeWhitespace('')).toBeUndefined()
-  })
-
-  it('should return undefined for whitespace-only string', () => {
-    expect(normalizeWhitespace('   ')).toBeUndefined()
-  })
-
-  it('should return undefined for null input', () => {
-    expect(normalizeWhitespace(null)).toBeUndefined()
-  })
-
-  it('should return the input unchanged when already normalized', () => {
-    expect(normalizeWhitespace('Hello World')).toBe('Hello World')
-  })
-
-  it('should trim without collapsing when inner whitespace is single spaces', () => {
-    expect(normalizeWhitespace('  Hello World  ')).toBe('Hello World')
-  })
-
-  it('should collapse non-breaking space runs', () => {
-    expect(normalizeWhitespace('Hello\u00a0\u00a0World')).toBe('Hello World')
-  })
-
-  it('should collapse ideographic spaces', () => {
-    expect(normalizeWhitespace('\u3000Hello\u3000\u3000World\u3000')).toBe('Hello World')
-  })
-
-  it('should keep the next-line control character (not whitespace in JavaScript)', () => {
-    expect(normalizeWhitespace('Hello\u0085World')).toBe('Hello\u0085World')
-  })
-
-  it('should keep zero-width spaces (not whitespace in JavaScript)', () => {
-    expect(normalizeWhitespace('Hello\u200b\u200bWorld')).toBe('Hello\u200b\u200bWorld')
   })
 })
 
