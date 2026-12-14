@@ -1,5 +1,6 @@
 import {
   audioExtensions,
+  composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
   isPresent,
@@ -31,6 +32,26 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
   stripHash: false,
 }
 
+// One composition per matchUrlFn, since each item hashes up to five urls through it.
+const composedMatchUrls = new WeakMap<MatchUrlFn, MatchUrlFn>()
+
+// A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
+// caller, and so does a promise, as a TypeError.
+const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): string => {
+  if (!matchUrlFn) {
+    return url
+  }
+
+  let composedMatchUrl = composedMatchUrls.get(matchUrlFn)
+
+  if (!composedMatchUrl) {
+    composedMatchUrl = composeUrlHooks({ matchUrlFn }).matchUrl
+    composedMatchUrls.set(matchUrlFn, composedMatchUrl)
+  }
+
+  return composedMatchUrl(url)
+}
+
 // Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
 // (garbage). Guard against that with a trim check.
 const safeNormalizeUrl = (value: string, matchUrlFn?: MatchUrlFn): string | undefined => {
@@ -40,7 +61,7 @@ const safeNormalizeUrl = (value: string, matchUrlFn?: MatchUrlFn): string | unde
     return
   }
 
-  return normalizeUrl(matchUrlFn ? matchUrlFn(trimmed) : trimmed, normalizeOptions)
+  return normalizeUrl(matchUrl(trimmed, matchUrlFn), normalizeOptions)
 }
 
 // Normalize link for hashing to prevent duplicates from URL variations like http vs https, trailing
@@ -72,7 +93,7 @@ export const normalizeLinkWithFragmentForHashing = (
     return
   }
 
-  return normalizeUrl(matchUrlFn ? matchUrlFn(trimmed) : trimmed, normalizeWithFragmentOptions)
+  return normalizeUrl(matchUrl(trimmed, matchUrlFn), normalizeWithFragmentOptions)
 }
 
 // Normalize link fragment for hashing. Only returns a value when link contains '#': without a

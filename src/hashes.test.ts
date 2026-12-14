@@ -305,6 +305,57 @@ describe('computeItemHashes', () => {
     // equivalent item whose URLs have no utm params.
   })
 
+  it('should leave linkHash null when matchUrlFn answers an empty string', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const expected: ItemHashes = {
+      guidHash: null,
+      guidFragmentHash: null,
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, () => '')).toEqual(expected)
+  })
+
+  it('should hash the raw url guid when matchUrlFn answers an empty string', () => {
+    const value: NewItem = { guid: 'https://example.com/post' }
+    const expected: ItemHashes = {
+      guidHash: '061128ccde4ce4703519b9b2e51c036d',
+      guidFragmentHash: null,
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, () => '')).toEqual(expected)
+  })
+
+  it('should throw when matchUrlFn returns a promise', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => Promise.resolve('https://other.example/x')
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a promise.
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('matchUrlFn returned a promise')
+  })
+
+  it('should throw what matchUrlFn throws', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => {
+      throw new Error('Matcher unavailable')
+    }
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('Matcher unavailable')
+  })
+
   it('should compute only guidHash when only guid present', () => {
     const value: NewItem = { guid: 'abc-123' }
     const expected = {

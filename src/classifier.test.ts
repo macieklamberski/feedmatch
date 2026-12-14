@@ -2540,6 +2540,19 @@ describe('classifyItems', () => {
 
       expect(await classifyItems(value)).toEqual(expected)
     })
+
+    it('should reject with what matchUrlFn throws', () => {
+      const value: ClassifyItemsInput = {
+        newItems: [{ link: 'https://example.com/post', title: 'Post' }],
+        existingItems: [],
+        matchUrlFn: () => {
+          throw new Error('Matcher unavailable')
+        },
+      }
+      const throwing = () => classifyItems(value)
+
+      expect(throwing()).rejects.toThrow('Matcher unavailable')
+    })
   })
 
   describe('level computation', () => {
