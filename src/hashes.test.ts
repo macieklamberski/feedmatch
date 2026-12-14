@@ -337,22 +337,13 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value, () => '')).toEqual(expected)
   })
 
-  it('should hash the link as given when matchUrlFn returns a promise', () => {
+  it('should throw when matchUrlFn returns a promise', () => {
     const value: NewItem = { link: 'https://example.com/post' }
-    const matchUrlFn = (url: string) => Promise.resolve(url)
-    const expected: ItemHashes = {
-      guidHash: null,
-      guidFragmentHash: null,
-      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
-      linkFragmentHash: null,
-      enclosureHash: null,
-      titleHash: null,
-      summaryHash: null,
-      contentHash: null,
-    }
-
+    const matchUrlFn = () => Promise.resolve('https://other.example/x')
     // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a promise.
-    expect(computeItemHashes(value, matchUrlFn)).toEqual(expected)
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('matchUrlFn returned a promise')
   })
 
   it('should throw what matchUrlFn throws', () => {

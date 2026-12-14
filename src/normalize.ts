@@ -36,7 +36,7 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
 const composedMatchUrls = new WeakMap<MatchUrlFn, MatchUrlFn>()
 
 // A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
-// caller, and a promise keeps the url.
+// caller, and so does a promise, as a TypeError.
 const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): string => {
   if (!matchUrlFn) {
     return url
