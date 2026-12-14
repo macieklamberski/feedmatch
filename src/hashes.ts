@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Nullish, t } from 'trousse'
+import { type Nullish, setKey, t } from 'trousse'
 import { fingerprintMeta, fingerprintPrefixByLevel, hashMeta } from './constants.js'
 import locales from './locales.json' with { type: 'json' }
 import type { FingerprintLevel, ItemHashes, MatchUrlFn, NewItem } from './types.js'
@@ -153,7 +153,7 @@ export const computeItemHashes = <TItem extends NewItem>(
     const normalized = meta.normalizeFn(item, matchUrlFn)
 
     if (normalized) {
-      hashes[meta.key] = generateHash(normalized)
+      setKey(hashes, meta.key, generateHash(normalized))
     }
   }
 
