@@ -32,10 +32,24 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
   stripHash: false,
 }
 
+// One composition per matchUrlFn, since each item hashes up to five urls through it.
+const composedMatchUrls = new WeakMap<MatchUrlFn, MatchUrlFn>()
+
 // A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
 // caller, and a promise keeps the url.
 const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): string => {
-  return composeUrlHooks({ matchUrlFn }).matchUrl(url)
+  if (!matchUrlFn) {
+    return url
+  }
+
+  let composedMatchUrl = composedMatchUrls.get(matchUrlFn)
+
+  if (!composedMatchUrl) {
+    composedMatchUrl = composeUrlHooks({ matchUrlFn }).matchUrl
+    composedMatchUrls.set(matchUrlFn, composedMatchUrl)
+  }
+
+  return composedMatchUrl(url)
 }
 
 // Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
