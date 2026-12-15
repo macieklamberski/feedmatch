@@ -1,11 +1,13 @@
 import {
   audioExtensions,
+  type ComposedUrlHooks,
   collapseWhitespace,
   composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
   isHttpUrl,
   isPresent,
+  type MatchedUrl,
   type NormalizeOptions,
   type Nullish,
   normalizeUrl,
@@ -35,13 +37,15 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
 }
 
 // One composition per matchUrlFn, since each item hashes up to five urls through it.
-const composedMatchUrls = new WeakMap<MatchUrlFn, MatchUrlFn>()
+const composedMatchUrls = new WeakMap<MatchUrlFn, ComposedUrlHooks['matchUrl']>()
+
+const identityMatchUrl = composeUrlHooks().matchUrl
 
 // A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
 // caller, and so does a promise, as a TypeError.
-const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): string => {
+const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): MatchedUrl => {
   if (!matchUrlFn) {
-    return url
+    return identityMatchUrl(url)
   }
 
   let composedMatchUrl = composedMatchUrls.get(matchUrlFn)
@@ -127,6 +131,7 @@ export const normalizeGuidForHashing = (
     return
   }
 
+  // biome-ignore lint/plugin/noUrlHookBypass: The scheme check sorts a guid into a url or an opaque id, and the guid hash depends on it.
   if (isHttpUrl(trimmed)) {
     // biome-ignore lint/nursery/useNullishCoalescing: A matchUrlFn can reduce the url to an empty string, which falls back to the raw guid.
     return normalizeLinkForHashing(trimmed, matchUrlFn) || trimmed
@@ -148,6 +153,7 @@ export const normalizeGuidFragmentForHashing = (
 
   const trimmed = guid.trim()
 
+  // biome-ignore lint/plugin/noUrlHookBypass: The fragment gate reads the raw guid, and routing it through the hooks changes the guid fragment hash.
   if (!isHttpUrl(trimmed)) {
     return
   }
