@@ -337,6 +337,39 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value, () => '')).toEqual(expected)
   })
 
+  it('should call matchUrlFn once for a link with a fragment', () => {
+    const value: NewItem = { link: 'https://example.com/post#comments' }
+    const matchedUrls: Array<string> = []
+    const matchUrlFn = (url: string) => {
+      matchedUrls.push(url)
+
+      return url
+    }
+    const expected = ['https://example.com/post#comments']
+
+    computeItemHashes(value, matchUrlFn)
+
+    expect(matchedUrls).toEqual(expected)
+  })
+
+  it('should call matchUrlFn once for a guid and link sharing a url', () => {
+    const value: NewItem = {
+      guid: 'https://example.com/post',
+      link: 'https://example.com/post',
+    }
+    const matchedUrls: Array<string> = []
+    const matchUrlFn = (url: string) => {
+      matchedUrls.push(url)
+
+      return url
+    }
+    const expected = ['https://example.com/post']
+
+    computeItemHashes(value, matchUrlFn)
+
+    expect(matchedUrls).toEqual(expected)
+  })
+
   it('should throw when matchUrlFn returns a promise', () => {
     const value: NewItem = { link: 'https://example.com/post' }
     const matchUrlFn = () => Promise.resolve('https://other.example/x')

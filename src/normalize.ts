@@ -54,6 +54,34 @@ const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): string => {
   return composedMatchUrl(url)
 }
 
+// A matchUrlFn that calls the composed one once per url of one item. A guid or link with a fragment
+// is hashed twice, and the guid, link and enclosure often share a url.
+export const createItemMatchUrlFn = (matchUrlFn?: MatchUrlFn): MatchUrlFn | undefined => {
+  if (!matchUrlFn) {
+    return
+  }
+
+  const answers = new Map<string, string>()
+  const itemMatchUrlFn: MatchUrlFn = (url) => {
+    const answer = answers.get(url)
+
+    if (answer !== undefined) {
+      return answer
+    }
+
+    const matched = matchUrl(url, matchUrlFn)
+
+    answers.set(url, matched)
+
+    return matched
+  }
+
+  // Registered as its own composition, so matchUrl calls it without wrapping it a second time.
+  composedMatchUrls.set(itemMatchUrlFn, itemMatchUrlFn)
+
+  return itemMatchUrlFn
+}
+
 // Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
 // (garbage). Guard against that with a trim check.
 const safeNormalizeUrl = (value: string, matchUrlFn?: MatchUrlFn): string | undefined => {
