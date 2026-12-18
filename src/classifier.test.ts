@@ -125,11 +125,6 @@ describe('composeIncomingItems', () => {
     expect(composeIncomingItems(value)).toEqual(expected)
   })
 
-  it.todo('should pass matchUrlFn through to hash computation', () => {
-    // composeIncomingItems(items, stripUtm) with a utm-tagged link should produce
-    // the same linkHash as the equivalent item whose link has no utm params.
-  })
-
   it('should return empty array for empty input', () => {
     expect(composeIncomingItems([])).toHaveLength(0)
   })

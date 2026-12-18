@@ -24,6 +24,19 @@ const makeHashes = (overrides: Partial<ItemHashes> = {}): ItemHashes => {
   }
 }
 
+// Stand-in for an injected cleaner (e.g. urlpurify): removes utm_ params.
+const stripUtm = (url: string): string => {
+  const parsed = new URL(url)
+
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (key.startsWith('utm_')) {
+      parsed.searchParams.delete(key)
+    }
+  }
+
+  return parsed.toString()
+}
+
 describe('generateHash', () => {
   it('should produce a 32-character hex hash', () => {
     expect(generateHash('hello')).toMatch(hashRegex)
@@ -299,10 +312,52 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value)).toEqual(expected)
   })
 
-  it.todo('should pass matchUrlFn to URL-based normalizers', () => {
-    // computeItemHashes(item, matchUrlFn) with utm-tagged guid, link, and enclosure
-    // URLs should produce the same guidHash, linkHash, and enclosureHash as the
-    // equivalent item whose URLs have no utm params.
+  it('should pass matchUrlFn to the guid fragment hash', () => {
+    const value: NewItem = { guid: 'https://example.com/page?utm_source=rss#item1' }
+    const expected: ItemHashes = {
+      guidHash: 'd641f3ecfa3d1007cb7e145a76a12b4d',
+      guidFragmentHash: 'd3af81b3d69927ae5787afd492d252d9',
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the link fragment hash', () => {
+    const value: NewItem = { link: 'https://example.com/post?utm_source=rss#section' }
+    const expected: ItemHashes = {
+      guidHash: null,
+      guidFragmentHash: null,
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: '32b1e008e44c5f2d4c6462d64f38d1b6',
+      enclosureHash: null,
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the enclosure hash', () => {
+    const value: NewItem = { enclosures: [{ url: 'https://example.com/audio.mp3?utm_source=rss' }] }
+    const expected: ItemHashes = {
+      guidHash: null,
+      guidFragmentHash: null,
+      linkHash: null,
+      linkFragmentHash: null,
+      enclosureHash: '98aa0e2f6cd202314f9953c32633fd70',
+      titleHash: null,
+      summaryHash: null,
+      contentHash: null,
+    }
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
   })
 
   it('should leave linkHash null when matchUrlFn answers an empty string', () => {
