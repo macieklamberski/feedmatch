@@ -24,6 +24,19 @@ const makeHashes = (overrides: Partial<ItemHashes> = {}): ItemHashes => {
   }
 }
 
+// Stand-in for an injected cleaner (e.g. urlpurify): removes utm_ params.
+const stripUtm = (url: string): string => {
+  const parsed = new URL(url)
+
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (key.startsWith('utm_')) {
+      parsed.searchParams.delete(key)
+    }
+  }
+
+  return parsed.toString()
+}
+
 describe('generateHash', () => {
   it('should produce a 32-character hex hash', () => {
     expect(generateHash('hello')).toMatch(hashRegex)
@@ -299,10 +312,35 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value)).toEqual(expected)
   })
 
-  it.todo('should pass matchUrlFn to URL-based normalizers', () => {
-    // computeItemHashes(item, matchUrlFn) with utm-tagged guid, link, and enclosure
-    // URLs should produce the same guidHash, linkHash, and enclosureHash as the
-    // equivalent item whose URLs have no utm params.
+  it('should pass matchUrlFn to the guid fragment normalizer', () => {
+    const value: NewItem = { guid: 'https://example.com/post?utm_source=rss#comments' }
+    const expected: ItemHashes = makeHashes({
+      guidHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      guidFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the link fragment normalizer', () => {
+    const value: NewItem = { link: 'https://example.com/post?utm_source=rss#comments' }
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the enclosure normalizer', () => {
+    const value: NewItem = {
+      enclosures: [{ url: 'https://example.com/episode.mp3?utm_source=rss' }],
+    }
+    const expected: ItemHashes = makeHashes({
+      enclosureHash: '20ca5e270ee9d4f5326f195cf5ba8502',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
   })
 
   it('should leave linkHash null when matchUrlFn answers an empty string', () => {
