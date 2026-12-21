@@ -125,9 +125,16 @@ describe('composeIncomingItems', () => {
     expect(composeIncomingItems(value)).toEqual(expected)
   })
 
-  it.todo('should pass matchUrlFn through to hash computation', () => {
-    // composeIncomingItems(items, stripUtm) with a utm-tagged link should produce
-    // the same linkHash as the equivalent item whose link has no utm params.
+  it('should pass matchUrlFn through to hash computation', () => {
+    const value: Array<NewItem> = [{ link: 'https://example.com/post?utm_source=rss' }]
+    const expected: Array<IncomingItem> = [
+      {
+        link: 'https://example.com/post?utm_source=rss',
+        ...makeHashes({ linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f' }),
+      },
+    ]
+
+    expect(composeIncomingItems(value, stripUtm)).toEqual(expected)
   })
 
   it('should return empty array for empty input', () => {

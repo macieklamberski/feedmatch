@@ -167,6 +167,13 @@ describe('normalizeLinkFragmentForHashing', () => {
     )
   })
 
+  it('should strip utm params with a matchUrlFn', () => {
+    const value = 'https://example.com/post?utm_source=rss#section'
+    const expected = 'example.com/post#section'
+
+    expect(normalizeLinkFragmentForHashing(value, stripUtm)).toBe(expected)
+  })
+
   it('should produce different results for different fragments', () => {
     const value1 = normalizeLinkFragmentForHashing('https://example.com/post#Earth2')
     const value2 = normalizeLinkFragmentForHashing('https://example.com/post#LimeVPN')
@@ -257,6 +264,13 @@ describe('normalizeGuidFragmentForHashing', () => {
     expect(normalizeGuidFragmentForHashing('https://example.com/page#item1')).toBe(
       'example.com/page#item1',
     )
+  })
+
+  it('should strip utm params with a matchUrlFn', () => {
+    const value = 'https://example.com/page?utm_source=rss#item1'
+    const expected = 'example.com/page#item1'
+
+    expect(normalizeGuidFragmentForHashing(value, stripUtm)).toBe(expected)
   })
 
   it('should produce different results for different fragments', () => {
