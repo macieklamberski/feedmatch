@@ -288,6 +288,19 @@ describe('resolveFingerprintLevel', () => {
   })
 })
 
+// Each url with the hash of its spelling as written. A url repair changes every one of them.
+const unrepairedLinks: Array<[string, string]> = [
+  ['//example.com/post', '06e034bd8e8243f21d4d23cdacc664f4'],
+  ['http//example.com/post', 'b142ec5370188853e3eeaab1bfbeface'],
+  ['https://example.com/post?a=1&amp;b=2', 'eddc6f0f84d1b98bd1d63f5437f1c204'],
+  ['https://%20example.com/post', 'dfd1a1bcb078b80c79f8164003c66429'],
+]
+
+const blankAnswers = [
+  ' ',
+  '\u0001', // SOH, which trim() keeps
+]
+
 describe('computeItemHashes', () => {
   it('should compute all hashes when all fields present', () => {
     const value: NewItem = {
@@ -373,6 +386,41 @@ describe('computeItemHashes', () => {
     }
 
     expect(computeItemHashes(value, () => '')).toEqual(expected)
+  })
+
+  it.each(blankAnswers)('should leave linkHash null when matchUrlFn answers %j', (answer) => {
+    const value: NewItem = { link: 'https://example.com/post#comments' }
+    const expected: ItemHashes = makeHashes()
+
+    expect(computeItemHashes(value, () => answer)).toEqual(expected)
+  })
+
+  it('should leave linkHash null for a link of control characters only', () => {
+    const value: NewItem = { link: '\u0001' }
+    const expected: ItemHashes = makeHashes()
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it('should leave enclosureHash null for an enclosure url of control characters only', () => {
+    const value: NewItem = { enclosures: [{ url: '\u0001' }] }
+    const expected: ItemHashes = makeHashes()
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it.each(unrepairedLinks)('should hash %s as written without a matchUrlFn', (link, linkHash) => {
+    const value: NewItem = { link }
+    const expected: ItemHashes = makeHashes({ linkHash })
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it.each(unrepairedLinks)('should hand %s to matchUrlFn as written', (link, linkHash) => {
+    const value: NewItem = { link }
+    const expected: ItemHashes = makeHashes({ linkHash })
+
+    expect(computeItemHashes(value, (url) => url)).toEqual(expected)
   })
 
   it('should throw when matchUrlFn returns a promise', () => {

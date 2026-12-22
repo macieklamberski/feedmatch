@@ -1,4 +1,4 @@
-import type { MatchUrlFn, MaybePromise, Nullish } from 'trousse'
+import type { ComposedUrlHooks, MatchUrlFn, MaybePromise, Nullish } from 'trousse'
 import type { fingerprintLevels, HashMetaMatchableEntry } from './constants.js'
 
 export type { MatchUrlFn } from 'trousse'
@@ -59,7 +59,7 @@ export type HashMeta = {
   isStrongHash: boolean
   isMatchable: boolean
   isContent: boolean
-  normalizeFn: (item: NewItem, matchUrlFn?: MatchUrlFn) => string | undefined
+  normalizeFn: (item: NewItem, hooks: ComposedUrlHooks) => string | undefined
   level?: FingerprintLevel
 }
 
