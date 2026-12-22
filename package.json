@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
-    "kvalita": "^1.53.0",
+    "kvalita": "^1.54.0",
     "trousse": "^4.6.1",
     "tsdown": "0.23.10"
   }
