@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto'
-import { type ComposedUrlHooks, type Nullish, setKey, t } from 'trousse'
+import { type Nullish, setKey, t } from 'trousse'
 import { fingerprintMeta, fingerprintPrefixByLevel, hashMeta } from './constants.js'
 import locales from './locales.json' with { type: 'json' }
-import { composeMatchHooks } from './normalize.js'
 import type { FingerprintLevel, ItemHashes, MatchUrlFn, NewItem } from './types.js'
 
 export {
@@ -135,7 +134,10 @@ export const resolveFingerprintLevel = (
 
 // Compute all available hashes for a feed item. Returns null for fields that cannot be computed
 // (absent or empty source data).
-export const computeHashes = (item: NewItem, hooks: ComposedUrlHooks): ItemHashes => {
+export const computeItemHashes = <TItem extends NewItem>(
+  item: TItem,
+  matchUrlFn?: MatchUrlFn,
+): ItemHashes => {
   const hashes: ItemHashes = {
     guidHash: null,
     guidFragmentHash: null,
@@ -148,7 +150,7 @@ export const computeHashes = (item: NewItem, hooks: ComposedUrlHooks): ItemHashe
   }
 
   for (const meta of hashMeta) {
-    const normalized = meta.normalizeFn(item, hooks)
+    const normalized = meta.normalizeFn(item, matchUrlFn)
 
     if (normalized) {
       setKey(hashes, meta.key, generateHash(normalized))
@@ -156,11 +158,4 @@ export const computeHashes = (item: NewItem, hooks: ComposedUrlHooks): ItemHashe
   }
 
   return hashes
-}
-
-export const computeItemHashes = <TItem extends NewItem>(
-  item: TItem,
-  matchUrlFn?: MatchUrlFn,
-): ItemHashes => {
-  return computeHashes(item, composeMatchHooks(matchUrlFn))
 }

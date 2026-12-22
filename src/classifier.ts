@@ -1,6 +1,11 @@
 import { coerceDate, isNullish, isNumber, isPresent, isValidDate, type Nullish } from 'trousse'
 import { hashMeta, minReconciliationFields } from './constants.js'
-import { buildFingerprint, computeHashes, generateHash, resolveFingerprintLevel } from './hashes.js'
+import {
+  buildFingerprint,
+  computeItemHashes,
+  generateHash,
+  resolveFingerprintLevel,
+} from './hashes.js'
 import {
   agreesOnUniqueIdentifier,
   buildMatchIndex,
@@ -11,7 +16,7 @@ import {
   selectMatchingItem,
   updateFilters,
 } from './matching.js'
-import { composeMatchHooks, isMediaEnclosure } from './normalize.js'
+import { isMediaEnclosure } from './normalize.js'
 import type {
   ClassifyItemsInput,
   ClassifyItemsResult,
@@ -433,10 +438,8 @@ export const composeIncomingItems = <T extends NewItem>(
   items: Array<T>,
   matchUrlFn?: MatchUrlFn,
 ): Array<IncomingItem<T>> => {
-  const hooks = composeMatchHooks(matchUrlFn)
-
   return items.map((item) => {
-    const hashes = computeHashes(item, hooks)
+    const hashes = computeItemHashes(item, matchUrlFn)
 
     // publishedAt is typed Date, but feeds and parsers deliver date strings and Invalid Dates, and
     // downstream comparisons call .getTime() directly. Coerce a real value to a valid Date or null

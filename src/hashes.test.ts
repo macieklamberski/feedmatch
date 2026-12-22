@@ -297,6 +297,7 @@ const unrepairedLinks: Array<[string, string]> = [
 ]
 
 const blankAnswers = [
+  '',
   ' ',
   '\u0001', // SOH, which trim() keeps
 ]
@@ -356,41 +357,21 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value, stripUtm)).toEqual(expected)
   })
 
-  it('should leave linkHash null when matchUrlFn answers an empty string', () => {
-    const value: NewItem = { link: 'https://example.com/post' }
-    const expected: ItemHashes = {
-      guidHash: null,
-      guidFragmentHash: null,
-      linkHash: null,
-      linkFragmentHash: null,
-      enclosureHash: null,
-      titleHash: null,
-      summaryHash: null,
-      contentHash: null,
-    }
-
-    expect(computeItemHashes(value, () => '')).toEqual(expected)
-  })
-
-  it('should hash the raw url guid when matchUrlFn answers an empty string', () => {
-    const value: NewItem = { guid: 'https://example.com/post' }
-    const expected: ItemHashes = {
-      guidHash: '061128ccde4ce4703519b9b2e51c036d',
-      guidFragmentHash: null,
-      linkHash: null,
-      linkFragmentHash: null,
-      enclosureHash: null,
-      titleHash: null,
-      summaryHash: null,
-      contentHash: null,
-    }
-
-    expect(computeItemHashes(value, () => '')).toEqual(expected)
-  })
-
-  it.each(blankAnswers)('should leave linkHash null when matchUrlFn answers %j', (answer) => {
+  it.each(blankAnswers)('should hash the link as it is when matchUrlFn answers %j', (answer) => {
     const value: NewItem = { link: 'https://example.com/post#comments' }
-    const expected: ItemHashes = makeHashes()
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, () => answer)).toEqual(expected)
+  })
+
+  it.each(blankAnswers)('should hash the guid as it is when matchUrlFn answers %j', (answer) => {
+    const value: NewItem = { guid: 'https://example.com/post' }
+    const expected: ItemHashes = makeHashes({
+      guidHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+    })
 
     expect(computeItemHashes(value, () => answer)).toEqual(expected)
   })
@@ -421,24 +402,6 @@ describe('computeItemHashes', () => {
     const expected: ItemHashes = makeHashes({ linkHash })
 
     expect(computeItemHashes(value, (url) => url)).toEqual(expected)
-  })
-
-  it('should throw when matchUrlFn returns nothing', () => {
-    const value: NewItem = { link: 'https://example.com/post' }
-    const matchUrlFn = () => {}
-    // @ts-expect-error: A caller outside TypeScript can pass a hook that forgets its return.
-    const throwing = () => computeItemHashes(value, matchUrlFn)
-
-    expect(throwing).toThrow('matchUrlFn returned undefined, not a string')
-  })
-
-  it('should throw when matchUrlFn returns a URL object', () => {
-    const value: NewItem = { link: 'https://example.com/post' }
-    const matchUrlFn = (url: string) => new URL(url)
-    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a URL object.
-    const throwing = () => computeItemHashes(value, matchUrlFn)
-
-    expect(throwing).toThrow('matchUrlFn returned object, not a string')
   })
 
   it('should throw when matchUrlFn returns a promise', () => {

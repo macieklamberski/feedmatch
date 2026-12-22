@@ -1,25 +1,17 @@
 import {
   audioExtensions,
-  type ComposedUrlHooks,
   collapseWhitespace,
   composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
-  isHttpUrl,
   isPresent,
-  isString,
-  isThenable,
   type NormalizeOptions,
   type Nullish,
   normalizeUrl,
-  type RepairUrlFn,
   startsWithAnyOf,
-  stripUrlIgnorableChars,
-  t,
   trimString,
   videoExtensions,
 } from 'trousse'
-import locales from './locales.json' with { type: 'json' }
 import type { Enclosure, MatchUrlFn } from './types.js'
 
 const normalizeOptions: NormalizeOptions = {
@@ -41,178 +33,94 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
   stripFragment: false,
 }
 
-const keepUrl: RepairUrlFn = (url) => url
-
-// A matchUrlFn written without types can answer anything. Read as a blank url, a wrong answer would
-// drop items without a trace. composeUrlHooks throws for a promise itself.
-const requireString = (matchUrlFn: MatchUrlFn): MatchUrlFn => {
-  return (url) => {
-    const answer = matchUrlFn(url)
-
-    if (!isString(answer) && !isThenable(answer)) {
-      throw new TypeError(t(locales.errors.matchUrlFnNotString, { type: typeof answer }))
-    }
-
-    return answer
-  }
-}
-
-// Repair stays off: without a repairUrlFn trousse runs its own, which changes the hashes callers
-// have stored. No call passes a baseUrl either, since joining a relative link changes its hash.
-export const composeMatchHooks = (matchUrlFn?: MatchUrlFn): ComposedUrlHooks => {
-  if (!matchUrlFn) {
-    return composeUrlHooks({ repairUrlFn: keepUrl })
-  }
-
-  return composeUrlHooks({ matchUrlFn: requireString(matchUrlFn), repairUrlFn: keepUrl })
-}
-
-// Blank as composeUrlHooks reads it: empty, whitespace only or control characters only.
-const isBlankUrl = (url: string): boolean => {
-  return !trimString(url) || !stripUrlIgnorableChars(url)
-}
-
-// A blank url, as read or as answered by matchUrlFn, has no normalized form. Hashed, it would give
-// every item with a blank url the same hash.
+// Repair stays off, since a repaired spelling changes the hashes callers have stored. No baseUrl is
+// passed either, since joining a relative link changes its hash.
 const normalizeMatchedUrl = (
-  url: string,
-  hooks: ComposedUrlHooks,
+  url: Nullish<string>,
+  matchUrlFn: MatchUrlFn | undefined,
   options: NormalizeOptions,
 ): string | undefined => {
-  const trimmed = trimString(url)
+  const hooks = composeUrlHooks({ matchUrlFn })
+  const matchedUrl = hooks.unrepaired.matchUrl(trimString(url))
 
-  if (!trimmed) {
-    return
-  }
-
-  const matchedUrl = hooks.matchUrl(trimmed)
-
-  if (isBlankUrl(matchedUrl)) {
+  // Hashed, a blank url would give every item that has one the same hash.
+  if (!matchedUrl) {
     return
   }
 
   return normalizeUrl(matchedUrl, options)
 }
 
-type NormalizeWithHooksFn<TValue> = (
-  value: Nullish<TValue>,
-  hooks: ComposedUrlHooks,
-) => string | undefined
-
-type NormalizeForHashingFn<TValue> = (
-  value: Nullish<TValue>,
-  matchUrlFn?: MatchUrlFn,
-) => string | undefined
-
-// The exported form of a normalizer: takes the caller's matchUrlFn and composes the hooks itself.
-const withMatchUrlFn = <TValue>(
-  normalizeFn: NormalizeWithHooksFn<TValue>,
-): NormalizeForHashingFn<TValue> => {
-  return (value, matchUrlFn) => {
-    return normalizeFn(value, composeMatchHooks(matchUrlFn))
-  }
-}
-
 // Normalize link for hashing to prevent duplicates from URL variations like http vs https, trailing
 // slashes, www prefix, UTM params, etc.
-export const normalizeLink = (
+export const normalizeLinkForHashing = (
   link: Nullish<string>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  return normalizeMatchedUrl(link, hooks, normalizeOptions)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeOptions)
 }
-
-export const normalizeLinkForHashing: NormalizeForHashingFn<string> = withMatchUrlFn(normalizeLink)
 
 // Normalize link preserving fragment for disambiguation. Applies same normalization as
 // normalizeLinkForHashing but keeps the fragment intact.
-export const normalizeLinkWithFragment = (
+export const normalizeLinkWithFragmentForHashing = (
   link: Nullish<string>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  return normalizeMatchedUrl(link, hooks, normalizeWithFragmentOptions)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeWithFragmentOptions)
 }
-
-export const normalizeLinkWithFragmentForHashing: NormalizeForHashingFn<string> =
-  withMatchUrlFn(normalizeLinkWithFragment)
 
 // Normalize link fragment for hashing. Only returns a value when link contains '#': without a
 // fragment, normalization produces the same string as linkHash, making a separate hash wasteful.
-export const normalizeLinkFragment = (
+export const normalizeLinkFragmentForHashing = (
   link: Nullish<string>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!link?.includes('#')) {
     return
   }
 
-  return normalizeLinkWithFragment(link, hooks)
+  return normalizeLinkWithFragmentForHashing(link, matchUrlFn)
 }
 
-export const normalizeLinkFragmentForHashing: NormalizeForHashingFn<string> =
-  withMatchUrlFn(normalizeLinkFragment)
+// A guid that is no absolute http(s) url, such as `tag:example.com,2026:1`, is an opaque id.
+const isUrlGuid = (guid: string): boolean => {
+  return composeUrlHooks().unrepaired.resolveUrl(guid) !== undefined
+}
 
 // Normalize GUID for hashing. 70% of GUIDs are URLs: normalize those the same way as links. Non-URL
 // GUIDs are opaque strings, just trimmed.
-export const normalizeGuid = (
+export const normalizeGuidForHashing = (
   guid: Nullish<string>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
-    return
-  }
-
   const trimmed = trimString(guid)
 
   if (!trimmed) {
     return
   }
 
-  // biome-ignore lint/plugin/noUrlHookBypass: The scheme check sorts a guid into a url or an opaque id, and the guid hash depends on it.
-  if (isHttpUrl(trimmed)) {
-    return normalizeLink(trimmed, hooks) ?? trimmed
+  if (isUrlGuid(trimmed)) {
+    return normalizeLinkForHashing(trimmed, matchUrlFn)
   }
 
   return trimmed
 }
 
-export const normalizeGuidForHashing: NormalizeForHashingFn<string> = withMatchUrlFn(normalizeGuid)
-
 // Normalize GUID fragment for hashing. Only returns a value when GUID is a URL containing '#'.
 // Non-URL GUIDs don't strip fragments during normalization, so the fragment is already part of
 // guidHash.
-export const normalizeGuidFragment = (
+export const normalizeGuidFragmentForHashing = (
   guid: Nullish<string>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
+  const trimmed = trimString(guid)
+
+  if (!trimmed || !isUrlGuid(trimmed)) {
     return
   }
 
-  const trimmed = guid.trim()
-
-  // biome-ignore lint/plugin/noUrlHookBypass: The fragment gate reads the raw guid, and routing it through the hooks changes the guid fragment hash.
-  if (!isHttpUrl(trimmed)) {
-    return
-  }
-
-  if (!trimmed.includes('#')) {
-    return
-  }
-
-  return normalizeLinkWithFragment(guid, hooks)
+  return normalizeLinkFragmentForHashing(trimmed, matchUrlFn)
 }
-
-export const normalizeGuidFragmentForHashing: NormalizeForHashingFn<string> =
-  withMatchUrlFn(normalizeGuidFragment)
 
 // MIME type prefixes that mark an enclosure as real audio/video media.
 const mediaTypePrefixes = ['audio/', 'video/']
@@ -235,7 +143,7 @@ const mediaSuffixes = [...audioExtensions, ...videoExtensions].map((extension) =
 // audio as application/octet-stream) falls through to the URL file extension; no type and no
 // recognized extension means not media.
 const isMedia = (enclosure: Enclosure): boolean => {
-  if (!enclosure.url || isBlankUrl(enclosure.url)) {
+  if (!enclosure.url) {
     return false
   }
 
@@ -266,10 +174,12 @@ export const selectEnclosure = (enclosures: Nullish<Array<Enclosure>>): Enclosur
     return
   }
 
+  const hooks = composeUrlHooks()
+
   // Feeds and parsers produce sparse enclosure arrays; drop the holes so the selection callbacks
   // don't dereference null entries.
   const presentEnclosures = enclosures.filter(isPresent)
-  const namedEnclosures = presentEnclosures.filter(({ url }) => url && !isBlankUrl(url))
+  const namedEnclosures = presentEnclosures.filter(({ url }) => hooks.unrepaired.matchUrl(url))
 
   return (
     namedEnclosures.find((enclosure) => enclosure.isDefault) ??
@@ -294,21 +204,12 @@ export const isMediaEnclosure = (enclosures: Nullish<Array<Enclosure>>): boolean
 // TODO: Improve stability by normalizing+sorting all enclosure URLs instead of picking one. Current
 // approach changes hash if feed reorders enclosures or toggles isDefault between scans, causing
 // false duplicates over time.
-export const normalizeEnclosure = (
+export const normalizeEnclosureForHashing = (
   enclosures: Nullish<Array<Enclosure>>,
-  hooks: ComposedUrlHooks,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  const url = selectEnclosure(enclosures)?.url
-
-  if (!url) {
-    return
-  }
-
-  return normalizeMatchedUrl(url, hooks, normalizeOptions)
+  return normalizeMatchedUrl(selectEnclosure(enclosures)?.url, matchUrlFn, normalizeOptions)
 }
-
-export const normalizeEnclosureForHashing: NormalizeForHashingFn<Array<Enclosure>> =
-  withMatchUrlFn(normalizeEnclosure)
 
 // Collapse whitespace and lowercase for text-based hashing (title). Lowercasing keeps title
 // matching tolerant to casing drift in feeds without guids/links. NFC keeps visually identical
