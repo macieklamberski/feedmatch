@@ -7,15 +7,19 @@ import {
   imageExtensions,
   isHttpUrl,
   isPresent,
+  isString,
+  isThenable,
   type NormalizeOptions,
   type Nullish,
   normalizeUrl,
   type RepairUrlFn,
   startsWithAnyOf,
   stripUrlIgnorableChars,
+  t,
   trimString,
   videoExtensions,
 } from 'trousse'
+import locales from './locales.json' with { type: 'json' }
 import type { Enclosure, MatchUrlFn } from './types.js'
 
 const normalizeOptions: NormalizeOptions = {
@@ -39,10 +43,28 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
 
 const keepUrl: RepairUrlFn = (url) => url
 
+// A matchUrlFn written without types can answer anything. Read as a blank url, a wrong answer would
+// drop items without a trace. composeUrlHooks throws for a promise itself.
+const requireString = (matchUrlFn: MatchUrlFn): MatchUrlFn => {
+  return (url) => {
+    const answer = matchUrlFn(url)
+
+    if (!isString(answer) && !isThenable(answer)) {
+      throw new TypeError(t(locales.errors.matchUrlFnNotString, { type: typeof answer }))
+    }
+
+    return answer
+  }
+}
+
 // Repair stays off: without a repairUrlFn trousse runs its own, which changes the hashes callers
 // have stored. No call passes a baseUrl either, since joining a relative link changes its hash.
 export const composeMatchHooks = (matchUrlFn?: MatchUrlFn): ComposedUrlHooks => {
-  return composeUrlHooks({ matchUrlFn, repairUrlFn: keepUrl })
+  if (!matchUrlFn) {
+    return composeUrlHooks({ repairUrlFn: keepUrl })
+  }
+
+  return composeUrlHooks({ matchUrlFn: requireString(matchUrlFn), repairUrlFn: keepUrl })
 }
 
 // Blank as composeUrlHooks reads it: empty, whitespace only or control characters only.
@@ -213,7 +235,7 @@ const mediaSuffixes = [...audioExtensions, ...videoExtensions].map((extension) =
 // audio as application/octet-stream) falls through to the URL file extension; no type and no
 // recognized extension means not media.
 const isMedia = (enclosure: Enclosure): boolean => {
-  if (!enclosure.url) {
+  if (!enclosure.url || isBlankUrl(enclosure.url)) {
     return false
   }
 
@@ -247,14 +269,12 @@ export const selectEnclosure = (enclosures: Nullish<Array<Enclosure>>): Enclosur
   // Feeds and parsers produce sparse enclosure arrays; drop the holes so the selection callbacks
   // don't dereference null entries.
   const presentEnclosures = enclosures.filter(isPresent)
-  const defaultEnclosure = presentEnclosures.find(
-    (enclosure) => enclosure.isDefault && enclosure.url,
-  )
+  const namedEnclosures = presentEnclosures.filter(({ url }) => url && !isBlankUrl(url))
 
   return (
-    defaultEnclosure ??
-    presentEnclosures.find((enclosure) => isMedia(enclosure)) ??
-    presentEnclosures.find((enclosure) => enclosure.url)
+    namedEnclosures.find((enclosure) => enclosure.isDefault) ??
+    namedEnclosures.find((enclosure) => isMedia(enclosure)) ??
+    namedEnclosures[0]
   )
 }
 

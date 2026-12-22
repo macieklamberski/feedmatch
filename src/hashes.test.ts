@@ -423,6 +423,24 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value, (url) => url)).toEqual(expected)
   })
 
+  it('should throw when matchUrlFn returns nothing', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => {}
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that forgets its return.
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('matchUrlFn returned undefined, not a string')
+  })
+
+  it('should throw when matchUrlFn returns a URL object', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = (url: string) => new URL(url)
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a URL object.
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('matchUrlFn returned object, not a string')
+  })
+
   it('should throw when matchUrlFn returns a promise', () => {
     const value: NewItem = { link: 'https://example.com/post' }
     const matchUrlFn = () => Promise.resolve('https://other.example/x')

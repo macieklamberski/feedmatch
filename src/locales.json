@@ -1,5 +1,6 @@
 {
   "errors": {
-    "invalidFingerprintLevel": "Invalid fingerprint level: {{level}}"
+    "invalidFingerprintLevel": "Invalid fingerprint level: {{level}}",
+    "matchUrlFnNotString": "matchUrlFn returned {{type}}, not a string"
   }
 }

@@ -581,6 +581,20 @@ describe('selectEnclosure', () => {
     expect(selectEnclosure(value)).toEqual({ url: 'https://example.com/a.mp3' })
   })
 
+  it('should skip an enclosure url of control characters only', () => {
+    const value = [{ url: '\u0001' }, { url: 'https://example.com/a.mp3' }]
+    const expected = { url: 'https://example.com/a.mp3' }
+
+    expect(selectEnclosure(value)).toEqual(expected)
+  })
+
+  it('should skip a media enclosure whose url is only whitespace', () => {
+    const value = [{ url: ' ', type: 'audio/mpeg' }, { url: 'https://example.com/a.pdf' }]
+    const expected = { url: 'https://example.com/a.pdf' }
+
+    expect(selectEnclosure(value)).toEqual(expected)
+  })
+
   it('should return undefined when no enclosure has a url', () => {
     expect(selectEnclosure([{ type: 'audio/mpeg' }, { isDefault: true }])).toBeUndefined()
   })
