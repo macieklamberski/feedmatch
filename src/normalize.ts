@@ -39,7 +39,6 @@ const normalizeWithFragmentOptions: NormalizeOptions = {
 // One composition per matchUrlFn, since each item hashes up to five urls through it.
 const composedMatchUrls = new WeakMap<MatchUrlFn, ComposedUrlHooks['matchUrl']>()
 
-// biome-ignore lint/plugin/noComposeUrlHooks: The composition module, for a caller that passes no matchUrlFn.
 const identityMatchUrl = composeUrlHooks().matchUrl
 
 // A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
@@ -52,7 +51,6 @@ const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): MatchedUrl => {
   let composedMatchUrl = composedMatchUrls.get(matchUrlFn)
 
   if (!composedMatchUrl) {
-    // biome-ignore lint/plugin/noComposeUrlHooks: The composition module, once per matchUrlFn the caller passes.
     composedMatchUrl = composeUrlHooks({ matchUrlFn }).matchUrl
     composedMatchUrls.set(matchUrlFn, composedMatchUrl)
   }
