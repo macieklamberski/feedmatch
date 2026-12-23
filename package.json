@@ -39,9 +39,9 @@
     "build": "tsdown --entry.index src/exports/index.ts --format esm --dts --clean --unbundle --root src"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "kvalita": "^1.54.1",
     "trousse": "^5.2.1",
-    "tsdown": "0.23.10"
+    "tsdown": "0.23.11"
   }
 }
