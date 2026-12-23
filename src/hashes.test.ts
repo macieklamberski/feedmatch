@@ -359,6 +359,21 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value, stripUtm)).toEqual(expected)
   })
 
+  it('should give no enclosure hash when the url of the first media enclosure is blank', () => {
+    const value: NewItem = {
+      title: 'Episode 1',
+      enclosures: [
+        { url: ' ', type: 'audio/mpeg' },
+        { url: 'https://example.com/episode.mp3', type: 'audio/mpeg' },
+      ],
+    }
+    const expected: ItemHashes = makeHashes({
+      titleHash: 'ed9cab6604c909b25131595f2b5ba125',
+    })
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
   it.each(blankAnswers)('should hash the link as it is when matchUrlFn answers %j', (answer) => {
     const value: NewItem = { link: 'https://example.com/post#comments' }
     const expected: ItemHashes = makeHashes({

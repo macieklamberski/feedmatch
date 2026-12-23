@@ -9,7 +9,6 @@ import {
   type Nullish,
   normalizeUrl,
   startsWithAnyOf,
-  stripUrlIgnorableChars,
   trimString,
   videoExtensions,
 } from 'trousse'
@@ -178,16 +177,14 @@ export const selectEnclosure = (enclosures: Nullish<Array<Enclosure>>): Enclosur
   // Feeds and parsers produce sparse enclosure arrays; drop the holes so the selection callbacks
   // don't dereference null entries.
   const presentEnclosures = enclosures.filter(isPresent)
-  // A url of only whitespace or control characters names no file. The classifier compares items
-  // pair by pair, so the check parses nothing.
-  const namedEnclosures = presentEnclosures.filter(({ url }) => {
-    return url && trimString(stripUrlIgnorableChars(url))
-  })
+  const defaultEnclosure = presentEnclosures.find(
+    (enclosure) => enclosure.isDefault && enclosure.url,
+  )
 
   return (
-    namedEnclosures.find((enclosure) => enclosure.isDefault) ??
-    namedEnclosures.find((enclosure) => isMedia(enclosure)) ??
-    namedEnclosures[0]
+    defaultEnclosure ??
+    presentEnclosures.find((enclosure) => isMedia(enclosure)) ??
+    presentEnclosures.find((enclosure) => enclosure.url)
   )
 }
 
