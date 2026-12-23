@@ -69,6 +69,17 @@ const stripUtm = (url: string): string => {
   return parsed.toString()
 }
 
+// Marks every url it is handed, so a hash of an unmarked url shows a skipped hook.
+const markUrl = (url: string): string => {
+  return url.replace('//example.com', '//marked.example.com')
+}
+
+const blankAnswers = [
+  '',
+  ' ',
+  '\u0001', // SOH, which trim() keeps
+]
+
 describe('scoreItem', () => {
   it('should sum weights for multiple hashes', () => {
     const value = makeHashes({ guidHash: 'g1', linkHash: 'l1', titleHash: 't1' })
@@ -2543,6 +2554,95 @@ describe('classifyItems', () => {
         ],
         updates: [],
         fingerprintLevel: 'link',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should hash every url of an item in its matchUrlFn form', async () => {
+      const feedItem = {
+        guid: 'https://example.com/post#comments',
+        link: 'https://example.com/link#top',
+        enclosures: [{ url: 'https://example.com/episode.mp3', type: 'audio/mpeg' }],
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [],
+        matchUrlFn: markUrl,
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: {
+              ...feedItem,
+              ...makeHashes({
+                guidHash: '99102ffe94f08ac7da83c6970bd4a2fe',
+                guidFragmentHash: '7d067102882e6054de4b100464457a81',
+                linkHash: '31dd5af4a957314f57c3b8e8d39ae165',
+                linkFragmentHash: '57301990b5677f5c0457379fa3af5a7c',
+                enclosureHash: 'a6b41f891ec59ec49f8cc5c1459abfc4',
+              }),
+            },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should not hand a guid that is no url to matchUrlFn', async () => {
+      const feedItem = { guid: 'tag://example.com,2026:1' }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [],
+        matchUrlFn: markUrl,
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it.each(blankAnswers)('should insert both items when matchUrlFn answers %j', async (answer) => {
+      const feedItemA = {
+        guid: 'https://example.com/1',
+        title: 'Post',
+        content: 'First',
+      }
+      const feedItemB = {
+        guid: 'https://example.com/2',
+        title: 'Post',
+        content: 'Second',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItemA, feedItemB],
+        existingItems: [],
+        matchUrlFn: () => answer,
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...feedItemA, ...computeItemHashes(feedItemA, () => '') },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+          {
+            item: { ...feedItemB, ...computeItemHashes(feedItemB, () => '') },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'guid',
       }
 
       expect(await classifyItems(value)).toEqual(expected)

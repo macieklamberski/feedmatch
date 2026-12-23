@@ -242,6 +242,12 @@ describe('normalizeGuidForHashing', () => {
     expect(normalizeGuidForHashing('//example.com/post')).toBe('//example.com/post')
   })
 
+  it('should treat a guid only a repair makes an http url as opaque string', () => {
+    const value = 'feed://example.com/post#a'
+
+    expect(normalizeGuidForHashing(value)).toBe(value)
+  })
+
   it('should return undefined for undefined input', () => {
     expect(normalizeGuidForHashing(undefined)).toBeUndefined()
   })

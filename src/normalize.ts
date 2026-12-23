@@ -1,13 +1,10 @@
 import {
   audioExtensions,
-  type ComposedUrlHooks,
   collapseWhitespace,
   composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
-  isHttpUrl,
   isPresent,
-  type MatchedUrl,
   type NormalizeOptions,
   type Nullish,
   normalizeUrl,
@@ -22,7 +19,7 @@ const normalizeOptions: NormalizeOptions = {
   stripAuthentication: true,
   stripWww: true,
   stripTrailingSlash: true,
-  stripHash: true,
+  stripFragment: true,
   sortQueryParams: true,
   stripEmptyQuery: true,
   normalizeEncoding: true,
@@ -33,41 +30,25 @@ const normalizeOptions: NormalizeOptions = {
 // sole differentiator between items (e.g. haveibeenpwned.com/PwnedWebsites#Earth2 vs #LimeVPN).
 const normalizeWithFragmentOptions: NormalizeOptions = {
   ...normalizeOptions,
-  stripHash: false,
+  stripFragment: false,
 }
 
-// One composition per matchUrlFn, since each item hashes up to five urls through it.
-const composedMatchUrls = new WeakMap<MatchUrlFn, ComposedUrlHooks['matchUrl']>()
+// Repair stays off, since a repaired spelling changes the hashes callers have stored. No baseUrl is
+// passed either, since joining a relative link changes its hash.
+const normalizeMatchedUrl = (
+  url: Nullish<string>,
+  matchUrlFn: MatchUrlFn | undefined,
+  options: NormalizeOptions,
+): string | undefined => {
+  const hooks = composeUrlHooks({ matchUrlFn })
+  const matchedUrl = hooks.unrepaired.matchUrl(trimString(url))
 
-const identityMatchUrl = composeUrlHooks().matchUrl
-
-// A match answer is used as written, so an empty one reaches normalizeUrl. A throw reaches the
-// caller, and so does a promise, as a TypeError.
-const matchUrl = (url: string, matchUrlFn?: MatchUrlFn): MatchedUrl => {
-  if (!matchUrlFn) {
-    return identityMatchUrl(url)
-  }
-
-  let composedMatchUrl = composedMatchUrls.get(matchUrlFn)
-
-  if (!composedMatchUrl) {
-    composedMatchUrl = composeUrlHooks({ matchUrlFn }).matchUrl
-    composedMatchUrls.set(matchUrlFn, composedMatchUrl)
-  }
-
-  return composedMatchUrl(url)
-}
-
-// Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
-// (garbage). Guard against that with a trim check.
-const safeNormalizeUrl = (value: string, matchUrlFn?: MatchUrlFn): string | undefined => {
-  const trimmed = trimString(value)
-
-  if (!trimmed) {
+  // Hashed, a blank url would give every item that has one the same hash.
+  if (!matchedUrl) {
     return
   }
 
-  return normalizeUrl(matchUrl(trimmed, matchUrlFn), normalizeOptions)
+  return normalizeUrl(matchedUrl, options)
 }
 
 // Normalize link for hashing to prevent duplicates from URL variations like http vs https, trailing
@@ -76,11 +57,7 @@ export const normalizeLinkForHashing = (
   link: Nullish<string>,
   matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  return safeNormalizeUrl(link, matchUrlFn)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeOptions)
 }
 
 // Normalize link preserving fragment for disambiguation. Applies same normalization as
@@ -89,17 +66,7 @@ export const normalizeLinkWithFragmentForHashing = (
   link: Nullish<string>,
   matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  const trimmed = trimString(link)
-
-  if (!trimmed) {
-    return
-  }
-
-  return normalizeUrl(matchUrl(trimmed, matchUrlFn), normalizeWithFragmentOptions)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeWithFragmentOptions)
 }
 
 // Normalize link fragment for hashing. Only returns a value when link contains '#': without a
@@ -115,26 +82,25 @@ export const normalizeLinkFragmentForHashing = (
   return normalizeLinkWithFragmentForHashing(link, matchUrlFn)
 }
 
+// A guid that is no absolute http(s) url, such as `tag:example.com,2026:1`, is an opaque id.
+const isUrlGuid = (guid: string): boolean => {
+  return composeUrlHooks().unrepaired.resolveUrl(guid) !== undefined
+}
+
 // Normalize GUID for hashing. 70% of GUIDs are URLs: normalize those the same way as links. Non-URL
 // GUIDs are opaque strings, just trimmed.
 export const normalizeGuidForHashing = (
   guid: Nullish<string>,
   matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
-    return
-  }
-
   const trimmed = trimString(guid)
 
   if (!trimmed) {
     return
   }
 
-  // biome-ignore lint/plugin/noUrlHookBypass: The scheme check sorts a guid into a url or an opaque id, and the guid hash depends on it.
-  if (isHttpUrl(trimmed)) {
-    // biome-ignore lint/nursery/useNullishCoalescing: A matchUrlFn can reduce the url to an empty string, which falls back to the raw guid.
-    return normalizeLinkForHashing(trimmed, matchUrlFn) || trimmed
+  if (isUrlGuid(trimmed)) {
+    return normalizeLinkForHashing(trimmed, matchUrlFn)
   }
 
   return trimmed
@@ -147,22 +113,13 @@ export const normalizeGuidFragmentForHashing = (
   guid: Nullish<string>,
   matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
+  const trimmed = trimString(guid)
+
+  if (!trimmed || !isUrlGuid(trimmed)) {
     return
   }
 
-  const trimmed = guid.trim()
-
-  // biome-ignore lint/plugin/noUrlHookBypass: The fragment gate reads the raw guid, and routing it through the hooks changes the guid fragment hash.
-  if (!isHttpUrl(trimmed)) {
-    return
-  }
-
-  if (!trimmed.includes('#')) {
-    return
-  }
-
-  return normalizeLinkWithFragmentForHashing(guid, matchUrlFn)
+  return normalizeLinkFragmentForHashing(trimmed, matchUrlFn)
 }
 
 // MIME type prefixes that mark an enclosure as real audio/video media.
@@ -251,13 +208,7 @@ export const normalizeEnclosureForHashing = (
   enclosures: Nullish<Array<Enclosure>>,
   matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  const url = selectEnclosure(enclosures)?.url
-
-  if (!url) {
-    return
-  }
-
-  return safeNormalizeUrl(url, matchUrlFn)
+  return normalizeMatchedUrl(selectEnclosure(enclosures)?.url, matchUrlFn, normalizeOptions)
 }
 
 // Collapse whitespace and lowercase for text-based hashing (title). Lowercasing keeps title
