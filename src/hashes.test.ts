@@ -302,6 +302,8 @@ const blankAnswers = [
   '\u0001', // SOH, which trim() keeps
 ]
 
+const nonStringAnswers = [undefined, null, 42]
+
 describe('computeItemHashes', () => {
   it('should compute all hashes when all fields present', () => {
     const value: NewItem = {
@@ -374,6 +376,17 @@ describe('computeItemHashes', () => {
     })
 
     expect(computeItemHashes(value, () => answer)).toEqual(expected)
+  })
+
+  it.each(nonStringAnswers)('should hash the link when matchUrlFn answers %p', (answer) => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => answer
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+    })
+
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns no string.
+    expect(computeItemHashes(value, matchUrlFn)).toEqual(expected)
   })
 
   it('should leave linkHash null for a link of control characters only', () => {

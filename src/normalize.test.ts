@@ -242,6 +242,12 @@ describe('normalizeGuidForHashing', () => {
     expect(normalizeGuidForHashing('//example.com/post')).toBe('//example.com/post')
   })
 
+  it('should treat a guid only a repair makes an http url as opaque string', () => {
+    const value = 'feed://example.com/post#a'
+
+    expect(normalizeGuidForHashing(value)).toBe(value)
+  })
+
   it('should return undefined for undefined input', () => {
     expect(normalizeGuidForHashing(undefined)).toBeUndefined()
   })
@@ -582,8 +588,15 @@ describe('selectEnclosure', () => {
   })
 
   it('should skip an enclosure url of control characters only', () => {
-    const value = [{ url: '\u0001' }, { url: 'https://example.com/a.mp3' }]
-    const expected = { url: 'https://example.com/a.mp3' }
+    const value = [{ url: '\u0001' }, { url: 'https://example.com/a.pdf' }]
+    const expected = { url: 'https://example.com/a.pdf' }
+
+    expect(selectEnclosure(value)).toEqual(expected)
+  })
+
+  it('should skip an enclosure url of no-break spaces only', () => {
+    const value = [{ url: '\u00A0' }, { url: 'https://example.com/a.pdf' }]
+    const expected = { url: 'https://example.com/a.pdf' }
 
     expect(selectEnclosure(value)).toEqual(expected)
   })
