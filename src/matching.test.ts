@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  agreesOnOwnSignal,
   agreesOnUniqueIdentifier,
   applyCandidateFilters,
   buildMatchIndex,
@@ -2060,6 +2061,56 @@ describe('applyCandidateFilters', () => {
 
     expect(contexts).toHaveLength(1)
     expect(contexts[0]).toEqual(expected)
+  })
+})
+
+describe('agreesOnOwnSignal', () => {
+  it('should return true for a link no other item has', () => {
+    const incoming = makeHashes({ linkHash: 'link-1' })
+    const candidate = makeHashes({ linkHash: 'link-1' })
+    const guidTwins = [makeHashes({ linkHash: 'link-2' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(true)
+  })
+
+  it('should return true for an enclosure no other item has', () => {
+    const incoming = makeHashes({ linkHash: 'link-1', enclosureHash: 'enc-1' })
+    const candidate = makeHashes({ linkHash: 'link-1', enclosureHash: 'enc-1' })
+    const guidTwins = [makeHashes({ linkHash: 'link-1', enclosureHash: 'enc-2' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(true)
+  })
+
+  it('should return true for a guid fragment no other item has', () => {
+    const incoming = makeHashes({ guidFragmentHash: 'fragment-1' })
+    const candidate = makeHashes({ guidFragmentHash: 'fragment-1' })
+    const guidTwins = [makeHashes({ guidFragmentHash: 'fragment-2' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(true)
+  })
+
+  it('should return false for a link another item has', () => {
+    const incoming = makeHashes({ linkHash: 'link-1' })
+    const candidate = makeHashes({ linkHash: 'link-1' })
+    const guidTwins = [makeHashes({ linkHash: 'link-1' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(false)
+  })
+
+  it('should return false when only the title agrees', () => {
+    const incoming = makeHashes({ titleHash: 'title-1' })
+    const candidate = makeHashes({ titleHash: 'title-1' })
+    const guidTwins = [makeHashes({ titleHash: 'title-2' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(false)
+  })
+
+  it('should return false when the candidate has another link', () => {
+    const incoming = makeHashes({ linkHash: 'link-1' })
+    const candidate = makeHashes({ linkHash: 'link-3' })
+    const guidTwins = [makeHashes({ linkHash: 'link-2' })]
+
+    expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(false)
   })
 })
 
