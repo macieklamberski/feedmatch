@@ -6757,20 +6757,25 @@ describe('classifyItems', () => {
       expect(second.updates).toHaveLength(0)
     })
 
-    it('should update the stored item when one of the two gets a new title', async () => {
+    it('should insert a new item that replaces one of the two', async () => {
+      const theses2022: NewItem = {
+        ...theses2021,
+        title: 'New theses, March 2022',
+        publishedAt: new Date('2021-05-02T22:00:00Z'),
+      }
       const first = await classifyItems({
         newItems: [...notices, theses2021, theses2020],
         existingItems: [],
       })
       const second = await classifyItems({
-        newItems: [...notices, { ...theses2021, title: 'Theses of March 2021' }, theses2020],
+        newItems: [...notices, theses2022, theses2020],
         existingItems: storeInserts(first),
         fingerprintLevel: first.fingerprintLevel,
       })
 
-      expect(second.inserts).toHaveLength(0)
-      expect(second.updates).toHaveLength(1)
-      expect(second.updates[0].existingItemId).toBe('stored-25')
+      expect(second.inserts).toHaveLength(1)
+      expect(second.inserts[0].item.title).toBe('New theses, March 2022')
+      expect(second.updates).toHaveLength(0)
     })
 
     it('should update both items when only their links change', async () => {

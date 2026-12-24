@@ -22,6 +22,8 @@ import type {
   UpdateFilter,
 } from './types.js'
 
+const ownSignalKeys = ['enclosureHash', 'guidFragmentHash', 'linkHash'] as const
+
 // Compute stats for a single signal from a set of hash values.
 export const computeSignalStats = (values: Array<string | null>): FeedProfileStats => {
   const present = values.filter(isPresent)
@@ -175,9 +177,9 @@ export const hasLinkOnly = (item: IncomingItem | ExistingItem): boolean => {
 }
 
 // True when the incoming item and a candidate share the same guid and that guid is unique across
-// the feed. A shared feed-unique guid means the same logical item even when volatile fields (title,
-// enclosure) changed, so the caller can treat an edit as an update instead of inserting a
-// duplicate.
+// the feed. A shared feed-unique guid almost always means the same logical item even when volatile
+// fields (title, enclosure) changed, so the caller can treat an edit as an update instead of
+// inserting a duplicate. The gate lets a few shared guids through, which the caller handles.
 //
 // Only the guid qualifies. Link and enclosure are deliberately excluded: distinct articles
 // routinely share a link (hub and section feeds), so agreeing on a link is not safe evidence of the
@@ -199,6 +201,23 @@ export const agreesOnUniqueIdentifier = (
   }
 
   return feedProfile.guid.effective.uniquenessRate >= uniqueIdentifierThreshold
+}
+
+// True when the incoming item and a candidate agree on an enclosure, guid fragment or link that no
+// other item sharing the guid has. Title is left out: a new title under a shared guid is as likely
+// a new item as an edit.
+export const agreesOnOwnSignal = (
+  incoming: ItemHashes,
+  candidate: ItemHashes,
+  guidTwins: Array<ItemHashes>,
+): boolean => {
+  return ownSignalKeys.some((key) => {
+    return (
+      isPresent(incoming[key]) &&
+      incoming[key] === candidate[key] &&
+      guidTwins.every((twin) => twin[key] !== incoming[key])
+    )
+  })
 }
 
 // In-memory filter: returns all existing items where any matchable hash matches. Does NOT apply

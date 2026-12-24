@@ -7,6 +7,7 @@ import {
   resolveFingerprintLevel,
 } from './hashes.js'
 import {
+  agreesOnOwnSignal,
   agreesOnUniqueIdentifier,
   buildMatchIndex,
   classifyCandidateFilters,
@@ -588,7 +589,21 @@ export const classifyItems = async <T extends NewItem>(
   // Build fingerprinted items at the resolved level.
   const fingerprintedItems = buildFingerprints(incomingItems, resolvedLevel)
   const deduplicatedItems = deduplicateItemsByFingerprint(fingerprintedItems)
-  const incomingFingerprints = new Set(deduplicatedItems.map((item) => item.fingerprint))
+  const itemsByGuid = new Map<string, Array<FingerprintedItem<T>>>()
+
+  for (const item of deduplicatedItems) {
+    if (isNullish(item.guidHash)) {
+      continue
+    }
+
+    const guidItems = itemsByGuid.get(item.guidHash)
+
+    if (guidItems) {
+      guidItems.push(item)
+    } else {
+      itemsByGuid.set(item.guidHash, [item])
+    }
+  }
 
   // Classify against existing items.
   const inserts: Array<InsertAction<T>> = []
@@ -605,28 +620,26 @@ export const classifyItems = async <T extends NewItem>(
     const fingerprintHash = generateHash(fingerprint)
     const candidates = findCandidates(identityItem)
 
-    const getCandidateFingerprint = (candidate: ExistingItem): string | undefined => {
-      const identityCandidate = excludeCandidateEnclosure(candidate, isIncomingExcluded)
-
-      return buildFingerprint(identityCandidate, resolvedLevel)
-    }
-
     // Reject candidates whose fingerprint differs from the incoming item. This prevents matching
     // (and merging) items that the levels consider distinct.
     let levelFilteredCandidates = candidates.filter((candidate) => {
-      return getCandidateFingerprint(candidate) === fingerprint
+      const identityCandidate = excludeCandidateEnclosure(candidate, isIncomingExcluded)
+
+      return buildFingerprint(identityCandidate, resolvedLevel) === fingerprint
     })
 
-    // An edited title or rotated enclosure on a stable guid is the same item, not a new one. A
-    // candidate that another item of this scan matches exactly is that item's, even when a few
-    // items of the feed share one guid.
+    // An edited title or rotated enclosure on a stable guid is the same item, not a new one. When
+    // other items of the scan share the guid, the candidate can be a stored copy of one that left
+    // the feed, so it also has to agree on a signal only this item has.
     if (levelFilteredCandidates.length === 0) {
-      levelFilteredCandidates = candidates.filter((candidate) => {
-        const candidateFingerprint = getCandidateFingerprint(candidate)
+      const guidTwins = (itemsByGuid.get(item.guidHash ?? '') ?? []).filter((twin) => {
+        return twin.fingerprint !== fingerprint
+      })
 
+      levelFilteredCandidates = candidates.filter((candidate) => {
         return (
           agreesOnUniqueIdentifier(item, candidate, feedProfile) &&
-          !(candidateFingerprint && incomingFingerprints.has(candidateFingerprint))
+          (guidTwins.length === 0 || agreesOnOwnSignal(identityItem, candidate, guidTwins))
         )
       })
     }
