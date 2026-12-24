@@ -111,7 +111,17 @@ export const findReconciliationCandidate = (
   }
 }
 
-const identityKeys: Array<keyof ItemHashes> = ['guidHash', 'linkHash']
+const identityKeys = ['guidHash', 'linkHash'] as const
+
+type IdentityHashes = Record<(typeof identityKeys)[number], Set<string | null>>
+
+// The guid and link hashes the existing items hold, read once for all candidates.
+export const collectIdentityHashes = (existingItems: Array<ExistingItem>): IdentityHashes => {
+  return {
+    guidHash: new Set(existingItems.map((existing) => existing.guidHash)),
+    linkHash: new Set(existingItems.map((existing) => existing.linkHash)),
+  }
+}
 
 // Check if any changed identity field (guid or link) already belongs to a different existing item.
 // For example, the guid points to item A but the link points to item B, so it's unclear which item
@@ -119,25 +129,13 @@ const identityKeys: Array<keyof ItemHashes> = ['guidHash', 'linkHash']
 export const hasAmbiguousIdentity = (
   incoming: IncomingItem,
   candidate: ExistingItem,
-  existingItems: Array<ExistingItem>,
+  identityHashes: IdentityHashes,
 ): boolean => {
-  for (const key of identityKeys) {
+  return identityKeys.some((key) => {
     const value = incoming[key]
 
-    if (isNullish(value) || value === candidate[key]) {
-      continue
-    }
-
-    const isConflicting = existingItems.some((other) => {
-      return other.id !== candidate.id && other[key] === value
-    })
-
-    if (isConflicting) {
-      return true
-    }
-  }
-
-  return false
+    return isPresent(value) && value !== candidate[key] && identityHashes[key].has(value)
+  })
 }
 
 type ReconciliationCandidate = { existing: ExistingItem; result: MatchResult }
@@ -189,6 +187,8 @@ export const reconcileInserts = <T extends NewItem>(
   existingItems: Array<ExistingItem>,
   claimedExistingIds: Set<ItemIdLike>,
 ): ReconcileInsertsResult<T> => {
+  const identityHashes = collectIdentityHashes(existingItems)
+
   // Phase 1: collect all eligible candidates for each insert.
   const candidatesByInsert = new Map<number, Array<ReconciliationCandidate>>()
 
@@ -206,7 +206,7 @@ export const reconcileInserts = <T extends NewItem>(
         continue
       }
 
-      if (hasAmbiguousIdentity(inserts[i].item, existing, existingItems)) {
+      if (hasAmbiguousIdentity(inserts[i].item, existing, identityHashes)) {
         continue
       }
 
@@ -336,6 +336,7 @@ export const matchFallbackInserts = async <T extends NewItem>(
   context: MatchFallbackInsertsContext<T>,
 ): Promise<MatchFallbackInsertsResult<T>> => {
   const windowMs = context.fallbackWindowDays * 24 * 60 * 60 * 1000
+  const identityHashes = collectIdentityHashes(context.existingItems)
 
   const findFallbackMatch = async (insert: InsertAction<T>): Promise<ItemIdLike | undefined> => {
     const incomingTime = insert.item.publishedAt?.getTime()
@@ -343,12 +344,6 @@ export const matchFallbackInserts = async <T extends NewItem>(
     if (isNullish(incomingTime)) {
       return
     }
-
-    // Same rule as hasAmbiguousIdentity. Calling it per candidate rescans existingItems each time,
-    // which is cubic on a feed that changed every guid and link.
-    const { guidHash, linkHash } = insert.item
-    const isGuidOwned = context.existingItems.some((existing) => existing.guidHash === guidHash)
-    const isLinkOwned = context.existingItems.some((existing) => existing.linkHash === linkHash)
 
     const candidates = context.existingItems.filter((existing) => {
       const existingTime = existing.publishedAt?.getTime()
@@ -362,15 +357,7 @@ export const matchFallbackInserts = async <T extends NewItem>(
         return false
       }
 
-      if (isPresent(guidHash) && isGuidOwned && existing.guidHash !== guidHash) {
-        return false
-      }
-
-      if (isPresent(linkHash) && isLinkOwned && existing.linkHash !== linkHash) {
-        return false
-      }
-
-      return true
+      return !hasAmbiguousIdentity(insert.item, existing, identityHashes)
     })
 
     if (candidates.length === 0) {
