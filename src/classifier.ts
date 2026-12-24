@@ -588,22 +588,7 @@ export const classifyItems = async <T extends NewItem>(
   // Build fingerprinted items at the resolved level.
   const fingerprintedItems = buildFingerprints(incomingItems, resolvedLevel)
   const deduplicatedItems = deduplicateItemsByFingerprint(fingerprintedItems)
-
-  // Guids that several distinct items of this scan carry.
-  const seenGuidHashes = new Set<string>()
-  const sharedGuidHashes = new Set<string>()
-
-  for (const { guidHash } of deduplicatedItems) {
-    if (isNullish(guidHash)) {
-      continue
-    }
-
-    if (seenGuidHashes.has(guidHash)) {
-      sharedGuidHashes.add(guidHash)
-    }
-
-    seenGuidHashes.add(guidHash)
-  }
+  const incomingFingerprints = new Set(deduplicatedItems.map((item) => item.fingerprint))
 
   // Classify against existing items.
   const inserts: Array<InsertAction<T>> = []
@@ -620,21 +605,29 @@ export const classifyItems = async <T extends NewItem>(
     const fingerprintHash = generateHash(fingerprint)
     const candidates = findCandidates(identityItem)
 
+    const getCandidateFingerprint = (candidate: ExistingItem): string | undefined => {
+      const identityCandidate = excludeCandidateEnclosure(candidate, isIncomingExcluded)
+
+      return buildFingerprint(identityCandidate, resolvedLevel)
+    }
+
     // Reject candidates whose fingerprint differs from the incoming item. This prevents matching
     // (and merging) items that the levels consider distinct.
     let levelFilteredCandidates = candidates.filter((candidate) => {
-      const identityCandidate = excludeCandidateEnclosure(candidate, isIncomingExcluded)
-
-      return buildFingerprint(identityCandidate, resolvedLevel) === fingerprint
+      return getCandidateFingerprint(candidate) === fingerprint
     })
 
-    const hasSharedGuid = isPresent(item.guidHash) && sharedGuidHashes.has(item.guidHash)
-
-    // An edited title or rotated enclosure on a stable guid is the same item, not a new one. A guid
-    // several items share says nothing about which of them was edited.
-    if (levelFilteredCandidates.length === 0 && !hasSharedGuid) {
+    // An edited title or rotated enclosure on a stable guid is the same item, not a new one. A
+    // candidate that another item of this scan matches exactly is that item's, even when a few
+    // items of the feed share one guid.
+    if (levelFilteredCandidates.length === 0) {
       levelFilteredCandidates = candidates.filter((candidate) => {
-        return agreesOnUniqueIdentifier(item, candidate, feedProfile)
+        const candidateFingerprint = getCandidateFingerprint(candidate)
+
+        return (
+          agreesOnUniqueIdentifier(item, candidate, feedProfile) &&
+          !(candidateFingerprint && incomingFingerprints.has(candidateFingerprint))
+        )
       })
     }
 

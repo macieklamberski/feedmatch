@@ -6756,6 +6756,55 @@ describe('classifyItems', () => {
       expect(second.inserts[0].item.title).toBe('New theses, March 2021')
       expect(second.updates).toHaveLength(0)
     })
+
+    it('should update the stored item when one of the two gets a new title', async () => {
+      const first = await classifyItems({
+        newItems: [...notices, theses2021, theses2020],
+        existingItems: [],
+      })
+      const second = await classifyItems({
+        newItems: [...notices, { ...theses2021, title: 'Theses of March 2021' }, theses2020],
+        existingItems: storeInserts(first),
+        fingerprintLevel: first.fingerprintLevel,
+      })
+
+      expect(second.inserts).toHaveLength(0)
+      expect(second.updates).toHaveLength(1)
+      expect(second.updates[0].existingItemId).toBe('stored-25')
+    })
+
+    it('should update both items when only their links change', async () => {
+      const episodes: Array<NewItem> = [
+        {
+          guid: 'https://example.com/reference/index.html',
+          link: 'https://example.com/episodes/1',
+          title: 'Episode 1',
+          enclosures: [{ url: 'https://example.com/1.mp3', type: 'audio/mpeg' }],
+        },
+        {
+          guid: 'https://example.com/reference/index.html',
+          link: 'https://example.com/episodes/2',
+          title: 'Episode 2',
+          enclosures: [{ url: 'https://example.com/2.mp3', type: 'audio/mpeg' }],
+        },
+      ]
+      const first = await classifyItems({
+        newItems: [...notices, ...episodes],
+        existingItems: [],
+      })
+      const second = await classifyItems({
+        newItems: [
+          ...notices,
+          { ...episodes[0], link: 'https://example.com/shows/1' },
+          { ...episodes[1], link: 'https://example.com/shows/2' },
+        ],
+        existingItems: storeInserts(first),
+        fingerprintLevel: first.fingerprintLevel,
+      })
+
+      expect(second.inserts).toHaveLength(0)
+      expect(second.updates).toHaveLength(2)
+    })
   })
 
   describe('fallback matching', () => {
