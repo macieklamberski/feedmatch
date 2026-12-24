@@ -589,6 +589,22 @@ export const classifyItems = async <T extends NewItem>(
   const fingerprintedItems = buildFingerprints(incomingItems, resolvedLevel)
   const deduplicatedItems = deduplicateItemsByFingerprint(fingerprintedItems)
 
+  // Guids that several distinct items of this scan carry.
+  const seenGuidHashes = new Set<string>()
+  const sharedGuidHashes = new Set<string>()
+
+  for (const { guidHash } of deduplicatedItems) {
+    if (isNullish(guidHash)) {
+      continue
+    }
+
+    if (seenGuidHashes.has(guidHash)) {
+      sharedGuidHashes.add(guidHash)
+    }
+
+    seenGuidHashes.add(guidHash)
+  }
+
   // Classify against existing items.
   const inserts: Array<InsertAction<T>> = []
   const updates: Array<UpdateAction<T>> = []
@@ -605,18 +621,22 @@ export const classifyItems = async <T extends NewItem>(
     const candidates = findCandidates(identityItem)
 
     // Reject candidates whose fingerprint differs from the incoming item. This prevents matching
-    // (and merging) items that the levels consider distinct. Exception: when the incoming item and
-    // a candidate agree on a feed-unique guid, keep the candidate even if a volatile field changed:
-    // an edited title or rotated enclosure on a stable guid is the same item, not a new one.
-    const levelFilteredCandidates = candidates.filter((candidate) => {
-      if (agreesOnUniqueIdentifier(item, candidate, feedProfile)) {
-        return true
-      }
-
+    // (and merging) items that the levels consider distinct.
+    let levelFilteredCandidates = candidates.filter((candidate) => {
       const identityCandidate = excludeCandidateEnclosure(candidate, isIncomingExcluded)
 
       return buildFingerprint(identityCandidate, resolvedLevel) === fingerprint
     })
+
+    const hasSharedGuid = isPresent(item.guidHash) && sharedGuidHashes.has(item.guidHash)
+
+    // An edited title or rotated enclosure on a stable guid is the same item, not a new one. A guid
+    // several items share says nothing about which of them was edited.
+    if (levelFilteredCandidates.length === 0 && !hasSharedGuid) {
+      levelFilteredCandidates = candidates.filter((candidate) => {
+        return agreesOnUniqueIdentifier(item, candidate, feedProfile)
+      })
+    }
 
     const result = selectMatchingItem({
       incoming: identityItem,

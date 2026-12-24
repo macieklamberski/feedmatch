@@ -6688,6 +6688,76 @@ describe('classifyItems', () => {
     })
   })
 
+  describe('one guid shared by two items of a feed with unique guids', () => {
+    const notices: Array<NewItem> = Array.from({ length: 25 }, (_, index) => {
+      return {
+        guid: `https://example.com/notices/${index}`,
+        link: `https://example.com/notices/${index}`,
+        title: `Notice ${index}`,
+      }
+    })
+    const theses2021: NewItem = {
+      guid: 'https://example.com/reference/index.html',
+      link: 'https://example.com/reference/index.html',
+      title: 'New theses, March 2021',
+      publishedAt: new Date('2021-04-29T22:00:00Z'),
+    }
+    const theses2020: NewItem = {
+      guid: 'https://example.com/reference/index.html',
+      link: 'https://example.com/reference/index.html',
+      title: 'New theses, March 2020',
+      publishedAt: new Date('2020-06-16T22:00:00Z'),
+    }
+
+    const storeInserts = (result: ClassifyItemsResult<NewItem>): Array<ExistingItem> => {
+      return result.inserts.map(({ item }, index) => {
+        return { ...item, id: `stored-${index}`, publishedAt: item.publishedAt ?? undefined }
+      })
+    }
+
+    it('should change nothing when the same feed is scanned again', async () => {
+      const newItems = [...notices, theses2021, theses2020]
+      const first = await classifyItems({ newItems, existingItems: [] })
+      const second = await classifyItems({
+        newItems,
+        existingItems: storeInserts(first),
+        fingerprintLevel: first.fingerprintLevel,
+      })
+
+      expect(first.inserts).toHaveLength(27)
+      expect(second.inserts).toHaveLength(0)
+      expect(second.updates).toHaveLength(0)
+    })
+
+    it('should change nothing when one of the two leaves the feed', async () => {
+      const first = await classifyItems({
+        newItems: [...notices, theses2021, theses2020],
+        existingItems: [],
+      })
+      const second = await classifyItems({
+        newItems: [...notices, theses2021],
+        existingItems: storeInserts(first),
+        fingerprintLevel: first.fingerprintLevel,
+      })
+
+      expect(second.inserts).toHaveLength(0)
+      expect(second.updates).toHaveLength(0)
+    })
+
+    it('should insert the second item when only the first is stored', async () => {
+      const first = await classifyItems({ newItems: [...notices, theses2020], existingItems: [] })
+      const second = await classifyItems({
+        newItems: [...notices, theses2021, theses2020],
+        existingItems: storeInserts(first),
+        fingerprintLevel: first.fingerprintLevel,
+      })
+
+      expect(second.inserts).toHaveLength(1)
+      expect(second.inserts[0].item.title).toBe('New theses, March 2021')
+      expect(second.updates).toHaveLength(0)
+    })
+  })
+
   describe('fallback matching', () => {
     it('should offer unmatched inserts to fallbackMatchFn and skip claimed existing items', async () => {
       const matched = makeMatchable({ id: 'matched', guid: 'guid-1', title: 'First post' })
