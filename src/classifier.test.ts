@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   buildFingerprints,
   classifyItems,
+  collectIdentityHashes,
   composeIncomingItems,
   deduplicateItemsByFingerprint,
   excludeCandidateEnclosure,
@@ -804,7 +805,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'guid-a', linkHash: 'other-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(true)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      true,
+    )
   })
 
   it('should return true when incoming linkHash belongs to a different existing item', () => {
@@ -819,7 +822,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'other-guid', linkHash: 'link-b' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(true)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      true,
+    )
   })
 
   it('should return false when changed guidHash does not belong to any other existing item', () => {
@@ -834,7 +839,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'unrelated-guid', linkHash: 'other-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      false,
+    )
   })
 
   it('should return false when changed linkHash does not belong to any other existing item', () => {
@@ -849,7 +856,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'other-guid', linkHash: 'unrelated-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      false,
+    )
   })
 
   it('should return false when no other existing items exist', () => {
@@ -860,7 +869,9 @@ describe('hasAmbiguousIdentity', () => {
       linkHash: 'same-link',
     })
 
-    expect(hasAmbiguousIdentity(incoming, candidate, [candidate])).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes([candidate]))).toBe(
+      false,
+    )
   })
 
   it('should return false when changed field is null', () => {
@@ -875,7 +886,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: null }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      false,
+    )
   })
 
   it('should return false when identity fields match the candidate (nothing changed)', () => {
@@ -890,7 +903,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'same-guid', linkHash: 'same-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      false,
+    )
   })
 
   it('should return true when both guid and link changed and one conflicts', () => {
@@ -905,7 +920,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'guid-a', linkHash: 'other-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(true)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      true,
+    )
   })
 
   it('should return false when both guid and link changed but neither conflicts', () => {
@@ -920,7 +937,9 @@ describe('hasAmbiguousIdentity', () => {
       makeExistingItem({ id: 'other', guidHash: 'unrelated-guid', linkHash: 'unrelated-link' }),
     ]
 
-    expect(hasAmbiguousIdentity(incoming, candidate, existingItems)).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes(existingItems))).toBe(
+      false,
+    )
   })
 
   it('should return false for empty existing items', () => {
@@ -931,7 +950,7 @@ describe('hasAmbiguousIdentity', () => {
       linkHash: 'same-link',
     })
 
-    expect(hasAmbiguousIdentity(incoming, candidate, [])).toBe(false)
+    expect(hasAmbiguousIdentity(incoming, candidate, collectIdentityHashes([]))).toBe(false)
   })
 })
 
@@ -1446,6 +1465,32 @@ describe('reconcileInserts', () => {
     expect(result.reconciledUpdates).toHaveLength(100)
     expect(result.reconciledUpdates[0].existingItemId).toBe('existing-0')
     expect(result.reconciledUpdates[99].existingItemId).toBe('existing-99')
+  })
+
+  it('should keep every insert of a large batch that has no single match', () => {
+    const inserts = Array.from({ length: 1000 }, (_, index) => ({
+      item: makeIncoming({
+        guidHash: `new-${index}`,
+        linkHash: `new-${index}`,
+        titleHash: 'same-title',
+        contentHash: 'same-content',
+      }),
+      fingerprintHash: `fp-${index}`,
+    }))
+    const existingItems = Array.from({ length: 1000 }, (_, index) => {
+      return makeExistingItem({
+        id: `existing-${index}`,
+        guidHash: `old-${index}`,
+        linkHash: `old-${index}`,
+        titleHash: 'same-title',
+        contentHash: 'same-content',
+      })
+    })
+
+    const result = reconcileInserts(inserts, existingItems, new Set())
+
+    expect(result.reconciledInserts).toHaveLength(1000)
+    expect(result.reconciledUpdates).toHaveLength(0)
   })
 
   it('should not reconcile a large batch when every publishedAt is an invalid date', () => {
