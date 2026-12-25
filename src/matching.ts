@@ -1,4 +1,4 @@
-import { isNullish, isPresent, setKey } from 'trousse'
+import { collapseWhitespace, isNullish, isPresent, setKey } from 'trousse'
 import { hashMeta, signalHashKeys, uniqueIdentifierThreshold } from './constants.js'
 import { hasStrongHash } from './hashes.js'
 import type {
@@ -111,10 +111,8 @@ export const dateProximityFilter: CandidateFilter = {
   },
 }
 
-// Updates when any hash field or publishedAt differs between existing and incoming. The matching
-// field is always equal (by definition), so this only detects changes in fields below the match
-// level. A missing incoming date is not a change: hosts store a fallback date on insert, and
-// comparing against it rewrote every item of an <updated>-only feed on every scan.
+// A missing incoming date is not a change: hosts store a fallback date on insert, and comparing
+// against it rewrote every item of an <updated>-only feed on every scan.
 export const changeFilter: UpdateFilter = {
   name: 'change',
   shouldUpdate: (context) => {
@@ -124,6 +122,15 @@ export const changeFilter: UpdateFilter = {
     )
 
     if (hashChanged) {
+      return true
+    }
+
+    // titleHash is lowercased for matching, so a case-only title fix never changes it. Compare raw
+    // titles when the consumer provides the stored title on the existing item.
+    const existingTitle = collapseWhitespace(context.existing.title)
+    const incomingTitle = collapseWhitespace(context.incoming.title)
+
+    if (isPresent(existingTitle) && isPresent(incomingTitle) && existingTitle !== incomingTitle) {
       return true
     }
 
