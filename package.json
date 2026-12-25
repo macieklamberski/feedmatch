@@ -32,16 +32,16 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "prepare": "lefthook install",
-    "build": "tsdown src/index.ts --format esm --dts --clean --unbundle"
+    "build": "tsdown --entry.index src/exports/index.ts --format esm --dts --clean --unbundle --root src"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
-    "kvalita": "^1.45.0",
-    "trousse": "^3.19.1",
-    "tsdown": "0.23.7"
+    "@types/bun": "^1.5.0",
+    "kvalita": "^1.54.1",
+    "trousse": "^5.2.1",
+    "tsdown": "0.23.11"
   }
 }

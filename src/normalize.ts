@@ -1,5 +1,7 @@
 import {
   audioExtensions,
+  collapseWhitespace,
+  composeUrlHooks,
   endsWithAnyOf,
   imageExtensions,
   isPresent,
@@ -10,14 +12,14 @@ import {
   trimString,
   videoExtensions,
 } from 'trousse'
-import type { CleanUrlFn, Enclosure } from './types.js'
+import type { Enclosure, MatchUrlFn } from './types.js'
 
 const normalizeOptions: NormalizeOptions = {
   stripScheme: true,
   stripAuthentication: true,
   stripWww: true,
   stripTrailingSlash: true,
-  stripHash: true,
+  stripFragment: true,
   sortQueryParams: true,
   stripEmptyQuery: true,
   normalizeEncoding: true,
@@ -28,85 +30,77 @@ const normalizeOptions: NormalizeOptions = {
 // sole differentiator between items (e.g. haveibeenpwned.com/PwnedWebsites#Earth2 vs #LimeVPN).
 const normalizeWithFragmentOptions: NormalizeOptions = {
   ...normalizeOptions,
-  stripHash: false,
+  stripFragment: false,
 }
 
-// Trim + normalize URL. Feeds often contain whitespace-only strings that normalizeUrl returns as-is
-// (garbage). Guard against that with a trim check.
-const safeNormalizeUrl = (value: string, cleanUrlFn?: CleanUrlFn): string | undefined => {
-  const trimmed = trimString(value)
+// Repair stays off, since a repaired spelling changes the hashes callers have stored. No baseUrl is
+// passed either, since joining a relative link changes its hash.
+const normalizeMatchedUrl = (
+  url: Nullish<string>,
+  matchUrlFn: MatchUrlFn | undefined,
+  options: NormalizeOptions,
+): string | undefined => {
+  const hooks = composeUrlHooks({ matchUrlFn })
+  const matchedUrl = hooks.unrepaired.matchUrl(trimString(url))
 
-  if (!trimmed) {
+  // Hashed, a blank url would give every item that has one the same hash.
+  if (!matchedUrl) {
     return
   }
 
-  return normalizeUrl(cleanUrlFn ? cleanUrlFn(trimmed) : trimmed, normalizeOptions)
+  return normalizeUrl(matchedUrl, options)
 }
 
 // Normalize link for hashing to prevent duplicates from URL variations like http vs https, trailing
 // slashes, www prefix, UTM params, etc.
 export const normalizeLinkForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  return safeNormalizeUrl(link, cleanUrlFn)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeOptions)
 }
 
 // Normalize link preserving fragment for disambiguation. Applies same normalization as
 // normalizeLinkForHashing but keeps the fragment intact.
 export const normalizeLinkWithFragmentForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!link) {
-    return
-  }
-
-  const trimmed = trimString(link)
-
-  if (!trimmed) {
-    return
-  }
-
-  return normalizeUrl(cleanUrlFn ? cleanUrlFn(trimmed) : trimmed, normalizeWithFragmentOptions)
+  return normalizeMatchedUrl(link, matchUrlFn, normalizeWithFragmentOptions)
 }
 
 // Normalize link fragment for hashing. Only returns a value when link contains '#': without a
 // fragment, normalization produces the same string as linkHash, making a separate hash wasteful.
 export const normalizeLinkFragmentForHashing = (
   link: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
   if (!link?.includes('#')) {
     return
   }
 
-  return normalizeLinkWithFragmentForHashing(link, cleanUrlFn)
+  return normalizeLinkWithFragmentForHashing(link, matchUrlFn)
+}
+
+// A guid that is no absolute http(s) url, such as `tag:example.com,2026:1`, is an opaque id.
+const isUrlGuid = (guid: string): boolean => {
+  return composeUrlHooks().unrepaired.resolveUrl(guid) !== undefined
 }
 
 // Normalize GUID for hashing. 70% of GUIDs are URLs: normalize those the same way as links. Non-URL
 // GUIDs are opaque strings, just trimmed.
 export const normalizeGuidForHashing = (
   guid: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
-    return
-  }
-
   const trimmed = trimString(guid)
 
   if (!trimmed) {
     return
   }
 
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    // biome-ignore lint/nursery/useNullishCoalescing: A cleanUrlFn can reduce the url to an empty string, which falls back to the raw guid.
-    return normalizeLinkForHashing(trimmed, cleanUrlFn) || trimmed
+  if (isUrlGuid(trimmed)) {
+    return normalizeLinkForHashing(trimmed, matchUrlFn)
   }
 
   return trimmed
@@ -117,23 +111,15 @@ export const normalizeGuidForHashing = (
 // guidHash.
 export const normalizeGuidFragmentForHashing = (
   guid: Nullish<string>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  if (!guid) {
+  const trimmed = trimString(guid)
+
+  if (!trimmed || !isUrlGuid(trimmed)) {
     return
   }
 
-  const trimmed = guid.trim()
-
-  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-    return
-  }
-
-  if (!trimmed.includes('#')) {
-    return
-  }
-
-  return normalizeLinkWithFragmentForHashing(guid, cleanUrlFn)
+  return normalizeLinkFragmentForHashing(trimmed, matchUrlFn)
 }
 
 // MIME type prefixes that mark an enclosure as real audio/video media.
@@ -220,40 +206,9 @@ export const isMediaEnclosure = (enclosures: Nullish<Array<Enclosure>>): boolean
 // false duplicates over time.
 export const normalizeEnclosureForHashing = (
   enclosures: Nullish<Array<Enclosure>>,
-  cleanUrlFn?: CleanUrlFn,
+  matchUrlFn?: MatchUrlFn,
 ): string | undefined => {
-  const url = selectEnclosure(enclosures)?.url
-
-  if (!url) {
-    return
-  }
-
-  return safeNormalizeUrl(url, cleanUrlFn)
-}
-
-// Matches whitespace that still needs collapsing: a whitespace character that is not a plain space,
-// or two spaces in a row.
-const needsCollapseRegex = /[^\S ]| {2}/
-const collapseRegex = /\s+/g
-
-// Trim and collapse whitespace runs into single spaces, keeping letter case. Most feed strings are
-// already clean, so the test skips the replace and its allocation for them.
-export const normalizeWhitespace = (text: Nullish<string>): string | undefined => {
-  if (!text) {
-    return
-  }
-
-  const trimmed = trimString(text)
-
-  if (!trimmed) {
-    return
-  }
-
-  if (!needsCollapseRegex.test(trimmed)) {
-    return trimmed
-  }
-
-  return trimmed.replace(collapseRegex, ' ')
+  return normalizeMatchedUrl(selectEnclosure(enclosures)?.url, matchUrlFn, normalizeOptions)
 }
 
 // Collapse whitespace and lowercase for text-based hashing (title). Lowercasing keeps title
@@ -261,7 +216,7 @@ export const normalizeWhitespace = (text: Nullish<string>): string | undefined =
 // titles with different codepoint sequences (precomposed é vs e + combining acute) from hashing
 // differently.
 export const normalizeTextForHashing = (text: Nullish<string>): string | undefined => {
-  return normalizeWhitespace(text)?.normalize('NFC').toLowerCase()
+  return collapseWhitespace(text)?.normalize('NFC').toLowerCase()
 }
 
 // Normalize HTML content for hashing (summary, content). Keeps letter case and tags: these hashes
@@ -269,5 +224,5 @@ export const normalizeTextForHashing = (text: Nullish<string>): string | undefin
 // wrongly-cased image URL that 404s on a case-sensitive server). Lowercasing made such fixes
 // hash-identical, so the corrected content was never written to the existing item.
 export const normalizeHtmlForHashing = (html: Nullish<string>): string | undefined => {
-  return normalizeWhitespace(html)
+  return collapseWhitespace(html)
 }

@@ -1,7 +1,6 @@
-import { isNullish, isPresent } from 'trousse'
+import { collapseWhitespace, isNullish, isPresent, setKey } from 'trousse'
 import { hashMeta, signalHashKeys, uniqueIdentifierThreshold } from './constants.js'
 import { hasStrongHash } from './hashes.js'
-import { normalizeWhitespace } from './normalize.js'
 import type {
   ApplyCandidateFiltersInput,
   CandidateFilter,
@@ -69,7 +68,7 @@ export const computeFeedProfile = (
           uniquenessRate: Math.min(existing.uniquenessRate, incoming.uniquenessRate),
         }
 
-    profile[signal] = { existing, incoming, effective }
+    setKey(profile, signal, { existing, incoming, effective })
   }
 
   return profile as FeedProfile
@@ -128,8 +127,8 @@ export const changeFilter: UpdateFilter = {
 
     // titleHash is lowercased for matching, so a case-only title fix never changes it. Compare raw
     // titles when the consumer provides the stored title on the existing item.
-    const existingTitle = normalizeWhitespace(context.existing.title)
-    const incomingTitle = normalizeWhitespace(context.incoming.title)
+    const existingTitle = collapseWhitespace(context.existing.title)
+    const incomingTitle = collapseWhitespace(context.incoming.title)
 
     if (isPresent(existingTitle) && isPresent(incomingTitle) && existingTitle !== incomingTitle) {
       return true

@@ -1,7 +1,7 @@
-import type { Nullish } from 'trousse'
+import type { MatchUrlFn, MaybePromise, Nullish } from 'trousse'
 import type { fingerprintLevels, HashMetaMatchableEntry } from './constants.js'
 
-export type CleanUrlFn = (url: string) => string
+export type { MatchUrlFn } from 'trousse'
 
 export type FingerprintLevel = (typeof fingerprintLevels)[number]
 
@@ -60,7 +60,7 @@ export type HashMeta = {
   isStrongHash: boolean
   isMatchable: boolean
   isContent: boolean
-  normalizeFn: (item: NewItem, cleanUrlFn?: CleanUrlFn) => string | undefined
+  normalizeFn: (item: NewItem, matchUrlFn?: MatchUrlFn) => string | undefined
   level?: FingerprintLevel
 }
 
@@ -94,7 +94,7 @@ export type FeedProfile = { [Key in MatchSignal]: FeedProfileSignal }
 // so are excluded.
 export type MatchSignal = HashMetaMatchableEntry['level']
 
-export type MatchedBy = MatchSignal | 'reconciled'
+export type MatchedBy = MatchSignal | 'reconciled' | 'fallback'
 
 export type MatchResult = {
   match: ExistingItem
@@ -189,12 +189,23 @@ export type UpdateFilter = {
   shouldUpdate: (context: UpdateFilterContext) => boolean
 }
 
+export type FallbackMatchContext<T extends NewItem = NewItem> = {
+  incoming: IncomingItem<T>
+  candidates: Array<ExistingItem>
+}
+
+export type FallbackMatchFn<T extends NewItem = NewItem> = (
+  context: FallbackMatchContext<T>,
+) => MaybePromise<Nullish<ItemIdLike>>
+
 export type ClassifyItemsInput<T extends NewItem = NewItem> = {
   newItems: Array<T>
   existingItems: Array<ExistingItem>
   fingerprintLevel?: FingerprintLevel
-  cleanUrlFn?: CleanUrlFn
+  matchUrlFn?: MatchUrlFn
   dateProximityDays?: number
+  fallbackMatchFn?: FallbackMatchFn<T>
+  fallbackWindowDays?: number
 }
 
 export type ClassifyItemsResult<T extends NewItem = NewItem> = {

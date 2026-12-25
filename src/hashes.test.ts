@@ -24,6 +24,19 @@ const makeHashes = (overrides: Partial<ItemHashes> = {}): ItemHashes => {
   }
 }
 
+// Stand-in for an injected cleaner (e.g. urlpurify): removes utm_ params.
+const stripUtm = (url: string): string => {
+  const parsed = new URL(url)
+
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (key.startsWith('utm_')) {
+      parsed.searchParams.delete(key)
+    }
+  }
+
+  return parsed.toString()
+}
+
 describe('generateHash', () => {
   it('should produce a 32-character hex hash', () => {
     expect(generateHash('hello')).toMatch(hashRegex)
@@ -275,6 +288,22 @@ describe('resolveFingerprintLevel', () => {
   })
 })
 
+// Each url with the hash of its spelling as written. A url repair changes every one of them.
+const unrepairedLinks: Array<[string, string]> = [
+  ['//example.com/post', '06e034bd8e8243f21d4d23cdacc664f4'],
+  ['http//example.com/post', 'b142ec5370188853e3eeaab1bfbeface'],
+  ['https://example.com/post?a=1&amp;b=2', 'eddc6f0f84d1b98bd1d63f5437f1c204'],
+  ['https://%20example.com/post', 'dfd1a1bcb078b80c79f8164003c66429'],
+]
+
+const blankAnswers = [
+  '',
+  ' ',
+  '\u0001', // SOH, which trim() keeps
+]
+
+const nonStringAnswers = [undefined, null, 42]
+
 describe('computeItemHashes', () => {
   it('should compute all hashes when all fields present', () => {
     const value: NewItem = {
@@ -299,10 +328,127 @@ describe('computeItemHashes', () => {
     expect(computeItemHashes(value)).toEqual(expected)
   })
 
-  it.todo('should pass cleanUrlFn to URL-based normalizers', () => {
-    // computeItemHashes(item, cleanUrlFn) with utm-tagged guid, link, and enclosure
-    // URLs should produce the same guidHash, linkHash, and enclosureHash as the
-    // equivalent item whose URLs have no utm params.
+  it('should pass matchUrlFn to the guid fragment normalizer', () => {
+    const value: NewItem = { guid: 'https://example.com/post?utm_source=rss#comments' }
+    const expected: ItemHashes = makeHashes({
+      guidHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      guidFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the link fragment normalizer', () => {
+    const value: NewItem = { link: 'https://example.com/post?utm_source=rss#comments' }
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should pass matchUrlFn to the enclosure normalizer', () => {
+    const value: NewItem = {
+      enclosures: [{ url: 'https://example.com/episode.mp3?utm_source=rss' }],
+    }
+    const expected: ItemHashes = makeHashes({
+      enclosureHash: '20ca5e270ee9d4f5326f195cf5ba8502',
+    })
+
+    expect(computeItemHashes(value, stripUtm)).toEqual(expected)
+  })
+
+  it('should give no enclosure hash when the url of the first media enclosure is blank', () => {
+    const value: NewItem = {
+      title: 'Episode 1',
+      enclosures: [
+        { url: ' ', type: 'audio/mpeg' },
+        { url: 'https://example.com/episode.mp3', type: 'audio/mpeg' },
+      ],
+    }
+    const expected: ItemHashes = makeHashes({
+      titleHash: 'ed9cab6604c909b25131595f2b5ba125',
+    })
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it.each(blankAnswers)('should hash the link as it is when matchUrlFn answers %j', (answer) => {
+    const value: NewItem = { link: 'https://example.com/post#comments' }
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+      linkFragmentHash: 'c23a1a733b240bea0ccade9f03bec236',
+    })
+
+    expect(computeItemHashes(value, () => answer)).toEqual(expected)
+  })
+
+  it.each(blankAnswers)('should hash the guid as it is when matchUrlFn answers %j', (answer) => {
+    const value: NewItem = { guid: 'https://example.com/post' }
+    const expected: ItemHashes = makeHashes({
+      guidHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+    })
+
+    expect(computeItemHashes(value, () => answer)).toEqual(expected)
+  })
+
+  it.each(nonStringAnswers)('should hash the link when matchUrlFn answers %p', (answer) => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => answer
+    const expected: ItemHashes = makeHashes({
+      linkHash: '1d990bb353ea3e44e1e1b66dc6c0b41f',
+    })
+
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns no string.
+    expect(computeItemHashes(value, matchUrlFn)).toEqual(expected)
+  })
+
+  it('should leave linkHash null for a link of control characters only', () => {
+    const value: NewItem = { link: '\u0001' }
+    const expected: ItemHashes = makeHashes()
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it('should leave enclosureHash null for an enclosure url of control characters only', () => {
+    const value: NewItem = { enclosures: [{ url: '\u0001' }] }
+    const expected: ItemHashes = makeHashes()
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it.each(unrepairedLinks)('should hash %s as written without a matchUrlFn', (link, linkHash) => {
+    const value: NewItem = { link }
+    const expected: ItemHashes = makeHashes({ linkHash })
+
+    expect(computeItemHashes(value)).toEqual(expected)
+  })
+
+  it.each(unrepairedLinks)('should hand %s to matchUrlFn as written', (link, linkHash) => {
+    const value: NewItem = { link }
+    const expected: ItemHashes = makeHashes({ linkHash })
+
+    expect(computeItemHashes(value, (url) => url)).toEqual(expected)
+  })
+
+  it('should throw when matchUrlFn returns a promise', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => Promise.resolve('https://other.example/x')
+    // @ts-expect-error: A caller outside TypeScript can pass a hook that returns a promise.
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('matchUrlFn returned a promise')
+  })
+
+  it('should throw what matchUrlFn throws', () => {
+    const value: NewItem = { link: 'https://example.com/post' }
+    const matchUrlFn = () => {
+      throw new Error('Matcher unavailable')
+    }
+    const throwing = () => computeItemHashes(value, matchUrlFn)
+
+    expect(throwing).toThrow('Matcher unavailable')
   })
 
   it('should compute only guidHash when only guid present', () => {

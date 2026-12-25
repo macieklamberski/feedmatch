@@ -3,8 +3,8 @@ export {
   classifyItems,
   composeIncomingItems as computeAllHashes,
   deduplicateItemsByFingerprint,
-} from './classifier.js'
-export { fingerprintLevels, fingerprintMeta } from './constants.js'
+} from '../classifier.js'
+export { fingerprintLevels, fingerprintMeta } from '../constants.js'
 export {
   buildFingerprint,
   computeItemHashes,
@@ -18,13 +18,14 @@ export {
   normalizeTextForHashing,
   resolveFingerprintLevel,
   selectEnclosure,
-} from './hashes.js'
+} from '../hashes.js'
 export type {
   ClassifyItemsInput,
   ClassifyItemsResult,
-  CleanUrlFn,
   Enclosure,
   ExistingItem,
+  FallbackMatchContext,
+  FallbackMatchFn,
   FingerprintedItem,
   FingerprintLevel,
   IncomingItem,
@@ -32,6 +33,7 @@ export type {
   ItemHashes,
   ItemIdLike,
   MatchedBy,
+  MatchUrlFn,
   NewItem,
   UpdateAction,
-} from './types.js'
+} from '../types.js'
