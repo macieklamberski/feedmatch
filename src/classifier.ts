@@ -14,6 +14,7 @@ import {
   classifyCandidateFilters,
   computeFeedProfile,
   computeMatchPolicy,
+  isFragmentSibling,
   prematchCandidateFilters,
   selectMatchingItem,
   updateFilters,
@@ -509,7 +510,10 @@ export const classifyItems = async <T extends NewItem>(
   // the same item. A link match is only trusted when the max-level fingerprints agree (true
   // duplicate); a bare link match with different titles could be hub onset and must stay in the
   // collision set so the level can detect it.
-  const findCandidates = buildMatchIndex(existingItems)
+  const findIndexedItems = buildMatchIndex(existingItems)
+  const findCandidates = (item: IncomingItem): Array<ExistingItem> => {
+    return findIndexedItems(item).filter((existing) => !isFragmentSibling(item, existing))
+  }
   const matchedExistingIds = new Set<ItemIdLike>()
 
   for (const incomingItem of incomingItems) {

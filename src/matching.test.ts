@@ -13,6 +13,7 @@ import {
   findMatchCandidates,
   hasLinkOnly,
   highUniquenessStrategies,
+  isFragmentSibling,
   lowUniquenessStrategies,
   matchByEnclosure,
   matchByGuid,
@@ -2111,6 +2112,92 @@ describe('agreesOnOwnSignal', () => {
     const guidTwins = [makeHashes({ linkHash: 'link-2' })]
 
     expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(false)
+  })
+})
+
+describe('isFragmentSibling', () => {
+  const stored = makeHashes({
+    guidFragmentHash: 'guid-fragment-1',
+    linkHash: 'link-1',
+    linkFragmentHash: 'link-fragment-1',
+    contentHash: 'content-1',
+  })
+
+  it('should return true when the guid fragment, link fragment and text differ', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkFragmentHash: 'link-fragment-2',
+      contentHash: 'content-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(true)
+  })
+
+  it('should return true when the guid fragment, link and text differ', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkHash: 'link-2',
+      contentHash: 'content-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(true)
+  })
+
+  it('should return false when the link is the same', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      contentHash: 'content-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the guid fragment is the same', () => {
+    const incoming = {
+      ...stored,
+      linkFragmentHash: 'link-fragment-2',
+      contentHash: 'content-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the text is the same', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkFragmentHash: 'link-fragment-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the incoming item has no guid fragment', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: null,
+      linkFragmentHash: 'link-fragment-2',
+      contentHash: 'content-2',
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the stored item has no guid fragment', () => {
+    const incoming = {
+      ...stored,
+      linkFragmentHash: 'link-fragment-2',
+      contentHash: 'content-2',
+    }
+    const candidate = {
+      ...stored,
+      guidFragmentHash: null,
+    }
+
+    expect(isFragmentSibling(incoming, candidate)).toBe(false)
   })
 })
 

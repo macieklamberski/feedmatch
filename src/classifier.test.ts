@@ -6814,6 +6814,139 @@ describe('classifyItems', () => {
       expect(scan3.updates).toHaveLength(1)
       expect(scan3.inserts).toHaveLength(0)
     })
+
+    const makeComment = (post: number, comment: number): NewItem => {
+      return {
+        guid: `https://example.com/?p=${post}#comment-${comment}`,
+        link: `https://example.com/post-${post}/#comment-${comment}`,
+        title: `By: Reader ${comment}`,
+        content: `Comment ${comment}`,
+      }
+    }
+
+    it('should insert a second comment on a post whose first comment is stored', async () => {
+      const posts = Array.from({ length: 10 }, (_, index) => index + 1)
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), ...posts.slice(1).map((post) => makeComment(post, post))],
+        existingItems: posts.map((post) => {
+          return makeMatchable({ ...makeComment(post, post), id: `comment-${post}` })
+        }),
+        fingerprintLevel: 'guid',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...makeComment(1, 11), ...computeItemHashes(makeComment(1, 11)) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'guidFragment',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should update a stored comment when its text is edited', async () => {
+      const feedItem = {
+        ...makeComment(1, 1),
+        content: 'Edited comment',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [makeMatchable({ ...makeComment(1, 1), id: 'comment-1' })],
+        fingerprintLevel: 'guid',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+            existingItemId: 'comment-1',
+            matchedBy: 'guid',
+          },
+        ],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should update an item whose anchor is generated anew with the same text', async () => {
+      const item = {
+        title: 'More RSS Tweaks',
+        content: 'Text',
+      }
+      const feedItem = {
+        ...item,
+        guid: 'https://example.com/rss.html#orgdee8c8d',
+        link: 'https://example.com/rss.html#orgdee8c8d',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [
+          makeMatchable({
+            ...item,
+            guid: 'https://example.com/rss.html#org649b812',
+            link: 'https://example.com/rss.html#org649b812',
+            id: 'item',
+          }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+            existingItemId: 'item',
+            matchedBy: 'guid',
+          },
+        ],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should update an article whose guid counts revisions at the guidFragment level', async () => {
+      const article = {
+        link: 'https://example.com/news/articles/ck98zyyer83mo',
+        title: 'Article title',
+      }
+      const feedItem = {
+        ...article,
+        guid: 'https://example.com/news/articles/ck98zyyer83mo#8',
+        title: 'Edited title',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [
+          makeMatchable({
+            ...article,
+            guid: 'https://example.com/news/articles/ck98zyyer83mo#2',
+            id: 'article',
+          }),
+        ],
+        fingerprintLevel: 'guidFragment',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+            existingItemId: 'article',
+            matchedBy: 'guid',
+          },
+        ],
+        fingerprintLevel: 'guidFragment',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
   })
 
   describe('one guid shared by two items of a feed with unique guids', () => {

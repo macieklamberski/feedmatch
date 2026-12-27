@@ -22,7 +22,9 @@ import type {
   UpdateFilter,
 } from './types.js'
 
+const linkKeys = ['linkHash', 'linkFragmentHash'] as const
 const ownSignalKeys = ['enclosureHash', 'guidFragmentHash', 'linkHash'] as const
+const textKeys = ['titleHash', 'summaryHash', 'contentHash'] as const
 
 // Compute stats for a single signal from a set of hash values.
 export const computeSignalStats = (values: Array<string | null>): FeedProfileStats => {
@@ -218,6 +220,17 @@ export const agreesOnOwnSignal = (
       guidTwins.every((twin) => twin[key] !== incoming[key])
     )
   })
+}
+
+// True for two items under one url, such as two comments on one post: the guid fragment, the link
+// and the text all differ. A guid fragment alone can be a revision counter, as in the BBC's
+// `<article>#8`, and an anchor generated anew on every build comes with the same text.
+export const isFragmentSibling = (incoming: ItemHashes, candidate: ItemHashes): boolean => {
+  const isDifferent = (key: keyof ItemHashes): boolean => {
+    return isPresent(incoming[key]) && isPresent(candidate[key]) && incoming[key] !== candidate[key]
+  }
+
+  return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent) && textKeys.some(isDifferent)
 }
 
 // In-memory filter: returns all existing items where any matchable hash matches. Does NOT apply
