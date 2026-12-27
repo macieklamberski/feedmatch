@@ -6629,6 +6629,31 @@ describe('classifyItems', () => {
       expect(await classifyItems(value)).toEqual(expected)
     })
 
+    it('should not overwrite the stored copy that equals the item with another item', async () => {
+      const post = {
+        link: 'https://example.com/post-1',
+        title: 'First post',
+        content: 'Text',
+      }
+      const january4 = new Date('2026-01-04T00:00:00Z')
+      const january5 = new Date('2026-01-05T00:00:00Z')
+      const value: ClassifyItemsInput = {
+        newItems: [
+          { ...post, guid: 'guid-1', publishedAt: january5 },
+          { ...post, guid: 'guid-2', publishedAt: january5 },
+        ],
+        existingItems: [
+          { ...makeMatchable({ ...post, guid: 'guid-1', id: 'a' }), publishedAt: january4 },
+          { ...makeMatchable({ ...post, guid: 'guid-1', id: 'b' }), publishedAt: january5 },
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['a'])
+    })
+
     it('should insert an item that differs from each of several stored copies', async () => {
       const item = {
         link: 'https://example.com/post-1',
