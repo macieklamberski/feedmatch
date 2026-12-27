@@ -1,6 +1,7 @@
-import { collapseWhitespace, isNullish, isPresent, setKey } from 'trousse'
+import { isNullish, isPresent, setKey } from 'trousse'
 import { hashMeta, signalHashKeys, uniqueIdentifierThreshold } from './constants.js'
 import { hasStrongHash } from './hashes.js'
+import { isCaseOnlyChange } from './normalize.js'
 import type {
   ApplyCandidateFiltersInput,
   CandidateFilter,
@@ -125,12 +126,8 @@ export const changeFilter: UpdateFilter = {
       return true
     }
 
-    // titleHash is lowercased for matching, so a case-only title fix never changes it. Compare raw
-    // titles when the consumer provides the stored title on the existing item.
-    const existingTitle = collapseWhitespace(context.existing.title)
-    const incomingTitle = collapseWhitespace(context.incoming.title)
-
-    if (isPresent(existingTitle) && isPresent(incomingTitle) && existingTitle !== incomingTitle) {
+    // titleHash is lowercased for matching, so a title fixed only in its letter case keeps it.
+    if (isCaseOnlyChange(context.existing.title, context.incoming.title)) {
       return true
     }
 

@@ -1921,6 +1921,26 @@ describe('changeFilter', () => {
     expect(changeFilter.shouldUpdate(value)).toBe(false)
   })
 
+  it('should not update when titles differ only in unicode form', () => {
+    const value: UpdateFilterContext = {
+      existing: makeExistingItem({ titleHash: 'title-1', title: 'Cafe\u0301' }),
+      incoming: makeIncomingItem({ titleHash: 'title-1', title: 'Caf\u00e9' }),
+      matchedBy: 'guid',
+    }
+
+    expect(changeFilter.shouldUpdate(value)).toBe(false)
+  })
+
+  it('should not update when existing title was changed by the caller before storing', () => {
+    const value: UpdateFilterContext = {
+      existing: makeExistingItem({ titleHash: 'title-1', title: 'Tom & Jerry' }),
+      incoming: makeIncomingItem({ titleHash: 'title-1', title: 'Tom &amp; Jerry' }),
+      matchedBy: 'guid',
+    }
+
+    expect(changeFilter.shouldUpdate(value)).toBe(false)
+  })
+
   it('should not update from title comparison when existing item has no title', () => {
     const value: UpdateFilterContext = {
       existing: makeExistingItem({ titleHash: 'title-1' }),

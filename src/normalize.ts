@@ -211,12 +211,26 @@ export const normalizeEnclosureForHashing = (
   return normalizeMatchedUrl(selectEnclosure(enclosures)?.url, matchUrlFn, normalizeOptions)
 }
 
+// NFC keeps visually identical titles with different codepoint sequences (precomposed é vs e +
+// combining acute) from reading as different.
+const normalizeText = (text: Nullish<string>): string | undefined => {
+  return collapseWhitespace(text)?.normalize('NFC')
+}
+
 // Collapse whitespace and lowercase for text-based hashing (title). Lowercasing keeps title
-// matching tolerant to casing drift in feeds without guids/links. NFC keeps visually identical
-// titles with different codepoint sequences (precomposed é vs e + combining acute) from hashing
-// differently.
+// matching tolerant to casing drift in feeds without guids/links.
 export const normalizeTextForHashing = (text: Nullish<string>): string | undefined => {
-  return collapseWhitespace(text)?.normalize('NFC').toLowerCase()
+  return normalizeText(text)?.toLowerCase()
+}
+
+// True when two texts hash the same through normalizeTextForHashing but differ in letter case.
+export const isCaseOnlyChange = (existing: Nullish<string>, incoming: Nullish<string>): boolean => {
+  const existingText = normalizeText(existing)
+  const incomingText = normalizeText(incoming)
+
+  return (
+    existingText !== incomingText && existingText?.toLowerCase() === incomingText?.toLowerCase()
+  )
 }
 
 // Normalize HTML content for hashing (summary, content). Keeps letter case and tags: these hashes
