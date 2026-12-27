@@ -2120,26 +2120,23 @@ describe('isFragmentSibling', () => {
     guidFragmentHash: 'guid-fragment-1',
     linkHash: 'link-1',
     linkFragmentHash: 'link-fragment-1',
-    contentHash: 'content-1',
   })
 
-  it('should return true when the guid fragment, link fragment and text differ', () => {
+  it('should return true when the guid fragment and link fragment differ', () => {
     const incoming = {
       ...stored,
       guidFragmentHash: 'guid-fragment-2',
       linkFragmentHash: 'link-fragment-2',
-      contentHash: 'content-2',
     }
 
     expect(isFragmentSibling(incoming, stored)).toBe(true)
   })
 
-  it('should return true when the guid fragment, link and text differ', () => {
+  it('should return true when the guid fragment and link differ', () => {
     const incoming = {
       ...stored,
       guidFragmentHash: 'guid-fragment-2',
       linkHash: 'link-2',
-      contentHash: 'content-2',
     }
 
     expect(isFragmentSibling(incoming, stored)).toBe(true)
@@ -2149,7 +2146,6 @@ describe('isFragmentSibling', () => {
     const incoming = {
       ...stored,
       guidFragmentHash: 'guid-fragment-2',
-      contentHash: 'content-2',
     }
 
     expect(isFragmentSibling(incoming, stored)).toBe(false)
@@ -2158,17 +2154,6 @@ describe('isFragmentSibling', () => {
   it('should return false when the guid fragment is the same', () => {
     const incoming = {
       ...stored,
-      linkFragmentHash: 'link-fragment-2',
-      contentHash: 'content-2',
-    }
-
-    expect(isFragmentSibling(incoming, stored)).toBe(false)
-  })
-
-  it('should return false when the text is the same', () => {
-    const incoming = {
-      ...stored,
-      guidFragmentHash: 'guid-fragment-2',
       linkFragmentHash: 'link-fragment-2',
     }
 
@@ -2180,7 +2165,6 @@ describe('isFragmentSibling', () => {
       ...stored,
       guidFragmentHash: null,
       linkFragmentHash: 'link-fragment-2',
-      contentHash: 'content-2',
     }
 
     expect(isFragmentSibling(incoming, stored)).toBe(false)
@@ -2190,7 +2174,6 @@ describe('isFragmentSibling', () => {
     const incoming = {
       ...stored,
       linkFragmentHash: 'link-fragment-2',
-      contentHash: 'content-2',
     }
     const candidate = {
       ...stored,

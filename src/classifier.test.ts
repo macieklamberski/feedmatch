@@ -6873,42 +6873,130 @@ describe('classifyItems', () => {
       expect(await classifyItems(value)).toEqual(expected)
     })
 
-    it('should update an item whose anchor is generated anew with the same text', async () => {
-      const item = {
-        title: 'More RSS Tweaks',
-        content: 'Text',
+    const makePage = (page: number, anchor: string, content: string): NewItem => {
+      return {
+        guid: `https://example.com/page-${page}.html#${anchor}`,
+        link: `https://example.com/page-${page}.html#${anchor}`,
+        title: `Page ${page}`,
+        content,
       }
-      const feedItem = {
-        ...item,
-        guid: 'https://example.com/rss.html#orgdee8c8d',
-        link: 'https://example.com/rss.html#orgdee8c8d',
+    }
+
+    // Items without a fragment, enough for the feed's guids to count as unique.
+    const posts = Array.from({ length: 40 }, (_, index): NewItem => {
+      return {
+        guid: `https://example.com/post-${index}`,
+        link: `https://example.com/post-${index}`,
+        title: `Post ${index}`,
       }
+    })
+    const storedPosts = posts.map((post, index) => makeMatchable({ ...post, id: `post-${index}` }))
+
+    it('should update every item when all anchors are generated anew and one text is edited', async () => {
       const value: ClassifyItemsInput = {
-        newItems: [feedItem],
+        newItems: [
+          makePage(1, 'orgdee8c8d', 'Edited text'),
+          makePage(2, 'org1f0a2b3', 'Second text'),
+        ],
+        existingItems: [
+          makeMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+          makeMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates, fingerprintLevel } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1', 'page-2'])
+      expect(fingerprintLevel).toBe('guid')
+    })
+
+    it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],
         existingItems: [
           makeMatchable({
-            ...item,
-            guid: 'https://example.com/rss.html#org649b812',
-            link: 'https://example.com/rss.html#org649b812',
-            id: 'item',
+            ...makePage(1, 'org649b812', '<h2 id="org649b812">Title</h2>'),
+            id: 'page-1',
           }),
         ],
         fingerprintLevel: 'guid',
       }
-      const expected: ClassifyItemsResult = {
-        inserts: [],
-        updates: [
-          {
-            item: { ...feedItem, ...computeItemHashes(feedItem) },
-            fingerprintHash: expect.stringMatching(hashRegex),
-            existingItemId: 'item',
-            matchedBy: 'guid',
-          },
-        ],
-        fingerprintLevel: 'guid',
-      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
 
-      expect(await classifyItems(value)).toEqual(expected)
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1'])
+    })
+
+    it('should not overwrite a stored topic with a new reply to it', async () => {
+      const topic = {
+        guid: 'https://example.com/topic-1',
+        link: 'https://example.com/topic-1',
+        title: 'Topic',
+        content: 'Question',
+      }
+      const makeReply = (reply: number): NewItem => {
+        return {
+          guid: `https://example.com/topic-1#p${reply}`,
+          link: `https://example.com/topic-1#p${reply}`,
+          title: `Reply ${reply}`,
+          content: `Answer ${reply}`,
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, makeReply(3)],
+        existingItems: [
+          ...storedPosts,
+          makeMatchable({ ...topic, id: 'topic' }),
+          makeMatchable({ ...makeReply(2), id: 'reply-2' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should update an article when its guid and link both count revisions', async () => {
+      const makeRevision = (revision: number): NewItem => {
+        return {
+          guid: `https://example.com/article#${revision}`,
+          link: `https://example.com/article#${revision}`,
+          title: `Title ${revision}`,
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, makeRevision(8)],
+        existingItems: [...storedPosts, makeMatchable({ ...makeRevision(2), id: 'article' })],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['article'])
+    })
+
+    it('should update an episode with the same audio file and a new fragment', async () => {
+      const makeEpisode = (fragment: number): NewItem => {
+        return {
+          guid: `https://example.com/episode#${fragment}`,
+          link: `https://example.com/episode#${fragment}`,
+          title: 'Episode',
+          content: `Notes ${fragment}`,
+          enclosures: [{ url: 'https://example.com/episode.mp3', type: 'audio/mpeg' }],
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, makeEpisode(3)],
+        existingItems: [...storedPosts, makeMatchable({ ...makeEpisode(2), id: 'episode' })],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['episode'])
     })
 
     it('should update an article whose guid counts revisions at the guidFragment level', async () => {
@@ -6921,9 +7009,15 @@ describe('classifyItems', () => {
         guid: 'https://example.com/news/articles/ck98zyyer83mo#8',
         title: 'Edited title',
       }
+      const unchangedItem = {
+        guid: 'https://example.com/news/articles/c8d5zq0xw1po#0',
+        link: 'https://example.com/news/articles/c8d5zq0xw1po',
+        title: 'Unchanged article',
+      }
       const value: ClassifyItemsInput = {
-        newItems: [feedItem],
+        newItems: [unchangedItem, feedItem],
         existingItems: [
+          makeMatchable({ ...unchangedItem, id: 'unchanged' }),
           makeMatchable({
             ...article,
             guid: 'https://example.com/news/articles/ck98zyyer83mo#2',

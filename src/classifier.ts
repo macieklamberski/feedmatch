@@ -505,15 +505,19 @@ export const classifyItems = async <T extends NewItem>(
   const feedProfile = computeFeedProfile(existingItems, incomingItems)
   const matchPolicy = computeMatchPolicy(feedProfile, { dateProximityDays })
 
+  // Some sites generate every anchor anew on each build. A new fragment names another item only on a
+  // feed that still has a stored one.
+  const storedFragments = new Set(existingItems.map((item) => item.guidFragmentHash))
+  const hasStableFragments = incomingItems.some((item) => {
+    return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
+  })
+
   // Pre-match: find existing items that are true updates and exclude them from the level collision
   // set. A match is "strong enough" when it's by guid, enclosure, or title: those are unambiguously
   // the same item. A link match is only trusted when the max-level fingerprints agree (true
   // duplicate); a bare link match with different titles could be hub onset and must stay in the
   // collision set so the level can detect it.
-  const findIndexedItems = buildMatchIndex(existingItems)
-  const findCandidates = (item: IncomingItem): Array<ExistingItem> => {
-    return findIndexedItems(item).filter((existing) => !isFragmentSibling(item, existing))
-  }
+  const findCandidates = buildMatchIndex(existingItems)
   const matchedExistingIds = new Set<ItemIdLike>()
 
   for (const incomingItem of incomingItems) {
@@ -527,7 +531,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: prematchCandidateFilters,
     })
 
-    if (!result) {
+    if (!result || (hasStableFragments && isFragmentSibling(incomingItem, result.match))) {
       continue
     }
 
@@ -643,7 +647,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (!result) {
+    if (!result || (hasStableFragments && isFragmentSibling(item, result.match))) {
       // Several stored copies are no clear match, but one equal to the item means it is stored.
       const storedCopy = levelFilteredCandidates.find((existing) => {
         return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
