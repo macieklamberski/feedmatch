@@ -10,46 +10,48 @@ const composeShapes = <T>(rows: Array<[weight: number, shape: Shape<T>]>) => {
 
 const guid = composeShapes<string>([
   [40, (number) => `tag:example.com,2026:${number}`],
-  [30, (number) => `https://example.com/posts/${number}`],
-  [15, (number) => `https://example.com/${composeQuery({ p: number })}`],
+  [29, (number) => `https://example.com/posts/${number}`],
+  [13, (number) => `https://example.com/${composeQuery({ p: number })}`],
   [10, () => undefined],
-  [5, (number) => `https://example.com/thread#comment-${number}`],
+  [9, (number) => `https://example.com/thread#comment-${number}`],
   [3, (number) => `HTTPS://Example.com/posts/${number}`],
 ])
 
 const link = composeShapes<string>([
-  [50, (number) => `https://example.com/posts/${number}`],
-  [25, (number) => `https://www.example.com/posts/${number}/`],
-  [15, (number) => `http://example.com/posts/${number}`],
-  [10, (number) => `https://example.com/thread#comment-${number}`],
+  [20, (number) => `https://www.example.com/posts/${number}/`],
+  [20, (number) => `https://example.com/${composeQuery({ p: number })}`],
+  [20, (number) => `https://example.com/posts/${number}#comments`],
+  [15, (number) => `https://example.com/posts/${number}`],
+  [12, (number) => `http://example.com/posts/${number}`],
+  [5, (number) => `https://example.com/thread#comment-${number}`],
   [3, (number) => `https://example.com/posts/${number}?utm_source=rss`],
   [3, () => 'https://example.com/'],
   [3, () => undefined],
 ])
 
 const title = composeShapes<string>([
-  [85, (number) => `Post ${number}`],
-  [10, () => 'Comment'],
-  [5, () => undefined],
+  [94, (number) => `Post ${number}`],
+  [3, () => 'Comment'],
+  [3, () => undefined],
 ])
 
 const summary = composeShapes<string>([
-  [70, (number) => `Summary of post ${number}`],
-  [25, () => undefined],
-  [3, () => ' '],
+  [74, (number) => `Summary of post ${number}`],
+  [26, () => undefined],
 ])
 
 const content = composeShapes<string>([
-  [50, (number) => `<p>Body of post ${number}</p>`],
-  [50, () => undefined],
+  [53, (number) => `<p>Body of post ${number}</p>`],
+  [47, () => undefined],
 ])
 
 const enclosures = composeShapes<NonNullable<NewItem['enclosures']>>([
-  [75, () => undefined],
-  [10, (number) => [{ url: `https://example.com/files/${number}.jpg`, type: 'image/jpeg' }]],
-  [10, (number) => [{ url: `https://example.com/files/${number}.mp3`, type: 'audio/mpeg' }]],
+  [85, () => undefined],
+  [8, (number) => [{ url: `https://example.com/files/${number}.jpg`, type: 'image/jpeg' }]],
+  [7, (number) => [{ url: `https://example.com/files/${number}.mp3`, type: 'audio/mpeg' }]],
+  [3, (number) => [{ url: `https://example.com/files/${number}` }]],
   [
-    5,
+    3,
     (number) => [
       { url: 'https://example.com/files/cover.jpg' },
       { url: `https://example.com/files/${number}.mp4` },
@@ -58,14 +60,16 @@ const enclosures = composeShapes<NonNullable<NewItem['enclosures']>>([
 ])
 
 const publishedAt = composeShapes<Date>([
-  [85, (number) => new Date(Date.UTC(2026, 0, number))],
-  [10, () => undefined],
-  [5, () => new Date(Date.UTC(2026, 0, 1))],
+  [88, (number) => new Date(Date.UTC(2026, 0, number))],
+  [9, () => undefined],
+  [3, () => new Date(Date.UTC(2026, 0, 1))],
 ])
 
-// A feed writes a field the same way in every item. The weights follow the shares of these shapes
-// in a sample of real feeds, with a rare shape raised to 3 so that short runs draw it too.
-const style = fc.record({ guid, link, title, summary, content, enclosures, publishedAt })
+// A feed writes a field the same way in every item. The weights are roughly the shares of feeds with
+// that shape in a sample of real ones. A rarer shape is raised to 3 so that short runs draw it too.
+const shapes = { guid, link, title, summary, content, enclosures, publishedAt }
+const style = fc.record(shapes)
+const fields = fc.constantFrom(...(Object.keys(shapes) as Array<keyof typeof shapes>))
 
 type Style = typeof style extends fc.Arbitrary<infer T> ? T : never
 
@@ -78,14 +82,16 @@ const composeNumbers = (numbers: fc.Arbitrary<number>) => {
     content: numbers,
     enclosures: numbers,
     publishedAt: fc.integer({ min: 1, max: 28 }),
+    // A field this item lacks, whatever the rest of the feed has.
+    missing: fc.option(fields, { freq: 50, nil: undefined }),
   })
 }
 
-type Numbers = Record<keyof Style, number>
+type Row = Record<keyof Style, number> & { missing?: keyof Style }
 
-const composeFeed = (style: Style, rows: Array<Numbers>): Array<NewItem> => {
+const composeFeed = (style: Style, rows: Array<Row>): Array<NewItem> => {
   return rows.map((row) => {
-    return {
+    const item: NewItem = {
       guid: style.guid(row.guid),
       link: style.link(row.link),
       title: style.title(row.title),
@@ -94,6 +100,8 @@ const composeFeed = (style: Style, rows: Array<Numbers>): Array<NewItem> => {
       enclosures: style.enclosures(row.enclosures),
       publishedAt: style.publishedAt(row.publishedAt),
     }
+
+    return row.missing ? { ...item, [row.missing]: undefined } : item
   })
 }
 
@@ -106,20 +114,21 @@ const longFeedRows = fc.tuple(
 )
 
 const guidPairs = fc.array(
-  fc.record({ source: fc.nat(29), target: fc.nat(29), isLinkShared: fc.boolean() }),
+  fc.record({ source: fc.nat(), target: fc.nat(), isLinkShared: fc.boolean() }),
   { minLength: 1, maxLength: 2 },
 )
 
-// One or two pairs share a guid among 30 or more items, so guids still count as unique.
+// One or two pairs share a guid. Among 40 or more items guids still count as unique.
 const longRows = fc
-  .tuple(longFeedRows, fc.integer({ min: 30, max: 55 }), guidPairs)
+  .tuple(longFeedRows, fc.integer({ min: 6, max: 55 }), guidPairs)
   .map(([items, length, pairs]) => {
     const rows = items.slice(0, length)
 
     for (const { source, target, isLinkShared } of pairs) {
-      const { guid, link } = rows[source]
+      const { guid, link } = rows[source % length]
+      const twin = rows[target % length]
 
-      rows[target] = { ...rows[target], guid, link: isLinkShared ? link : rows[target].link }
+      rows[target % length] = { ...twin, guid, link: isLinkShared ? link : twin.link }
     }
 
     return rows

@@ -1,8 +1,8 @@
 import type * as fc from 'fast-check'
 
-// Raise for a longer run, as `PROPERTY_RUNS=3000 bun test src/e2e`.
+// Raise for a longer run, as `PROPERTY_RUNS=5000 bun test src/e2e`.
 // biome-ignore lint/style/noProcessEnv: The run count is one of the two settings of the random tests.
-const numRuns = Number(process.env.PROPERTY_RUNS ?? 100)
+const numRuns = Number(process.env.PROPERTY_RUNS ?? 1000)
 
 // A fixed seed, so a run and its failure replay the same on CI.
 // biome-ignore lint/style/noProcessEnv: The seed is the other setting of the random tests.
