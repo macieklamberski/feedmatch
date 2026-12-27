@@ -6589,6 +6589,64 @@ describe('classifyItems', () => {
   })
 
   describe('multi-scan replay', () => {
+    it('should change nothing when one of several stored copies equals the item', async () => {
+      const item = {
+        link: 'https://example.com/post-1',
+        title: 'First post',
+      }
+      const january5 = new Date('2026-01-05T00:00:00Z')
+      const january9 = new Date('2026-01-09T00:00:00Z')
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...item, publishedAt: january5 }],
+        existingItems: [
+          { ...makeMatchable({ ...item, id: 'a' }), publishedAt: january9 },
+          { ...makeMatchable({ ...item, id: 'b' }), publishedAt: january5 },
+        ],
+      }
+      const expected: ClassifyItemsResult = { inserts: [], updates: [], fingerprintLevel: 'link' }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should change nothing when stored copies share a guid the feed keeps unique', async () => {
+      const item = {
+        guid: 'guid-1',
+        title: 'First post',
+      }
+      const january19 = new Date('2026-01-19T00:00:00Z')
+      const january28 = new Date('2026-01-28T00:00:00Z')
+      const others = Array.from({ length: 38 }, (_, index) => ({ guid: `other-${index}` }))
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...item, publishedAt: january19 }, ...others],
+        existingItems: [
+          { ...makeMatchable({ ...item, id: 'a' }), publishedAt: january28 },
+          { ...makeMatchable({ ...item, id: 'b' }), publishedAt: january19 },
+          ...others.map((other) => makeMatchable({ ...other, id: other.guid })),
+        ],
+      }
+      const expected: ClassifyItemsResult = { inserts: [], updates: [], fingerprintLevel: 'guid' }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should insert an item that differs from each of several stored copies', async () => {
+      const item = {
+        link: 'https://example.com/post-1',
+        title: 'First post',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...item, content: 'New text' }],
+        existingItems: [
+          makeMatchable({ ...item, id: 'a', content: 'First text' }),
+          makeMatchable({ ...item, id: 'b', content: 'Second text' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
     it('should downgrade level on hub onset across scans', async () => {
       const scan1 = await classifyItems({
         newItems: [{ link: 'https://example.com/hub', title: 'Article A' }],
