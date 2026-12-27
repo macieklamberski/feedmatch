@@ -10,6 +10,7 @@ import {
   agreesOnOwnSignal,
   agreesOnUniqueIdentifier,
   buildMatchIndex,
+  changeFilter,
   classifyCandidateFilters,
   computeFeedProfile,
   computeMatchPolicy,
@@ -639,6 +640,16 @@ export const classifyItems = async <T extends NewItem>(
     })
 
     if (!result) {
+      // Several stored copies are no clear match, but one equal to the item means it is stored.
+      const storedCopy = levelFilteredCandidates.find((existing) => {
+        return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
+      })
+
+      if (storedCopy) {
+        claimedExistingIds.add(storedCopy.id)
+        continue
+      }
+
       inserts.push({
         item,
         fingerprintHash,
