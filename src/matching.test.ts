@@ -2116,10 +2116,11 @@ describe('agreesOnOwnSignal', () => {
 })
 
 describe('isFragmentSibling', () => {
-  const stored = makeHashes({
+  const stored = makeExistingItem({
     guidFragmentHash: 'guid-fragment-1',
     linkHash: 'link-1',
     linkFragmentHash: 'link-fragment-1',
+    publishedAt: new Date('2026-01-01T00:00:00Z'),
   })
 
   it('should return true when the guid fragment and link fragment differ', () => {
@@ -2178,6 +2179,31 @@ describe('isFragmentSibling', () => {
     const candidate = {
       ...stored,
       guidFragmentHash: null,
+    }
+
+    expect(isFragmentSibling(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when the incoming item has no date', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkFragmentHash: 'link-fragment-2',
+      publishedAt: undefined,
+    }
+
+    expect(isFragmentSibling(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the stored item has no date', () => {
+    const incoming = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkFragmentHash: 'link-fragment-2',
+    }
+    const candidate = {
+      ...stored,
+      publishedAt: undefined,
     }
 
     expect(isFragmentSibling(incoming, candidate)).toBe(false)

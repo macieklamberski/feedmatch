@@ -6815,12 +6815,13 @@ describe('classifyItems', () => {
       expect(scan3.inserts).toHaveLength(0)
     })
 
-    const makeComment = (post: number, comment: number): NewItem => {
+    const makeComment = (post: number, comment: number) => {
       return {
         guid: `https://example.com/?p=${post}#comment-${comment}`,
         link: `https://example.com/post-${post}/#comment-${comment}`,
         title: `By: Reader ${comment}`,
         content: `Comment ${comment}`,
+        publishedAt: new Date(Date.UTC(2026, 0, comment)),
       }
     }
 
@@ -6829,7 +6830,12 @@ describe('classifyItems', () => {
       const value: ClassifyItemsInput = {
         newItems: [makeComment(1, 11), ...posts.slice(1).map((post) => makeComment(post, post))],
         existingItems: posts.map((post) => {
-          return makeMatchable({ ...makeComment(post, post), id: `comment-${post}` })
+          const comment = makeComment(post, post)
+
+          return {
+            ...makeMatchable({ ...comment, id: `comment-${post}` }),
+            publishedAt: comment.publishedAt,
+          }
         }),
         fingerprintLevel: 'guid',
       }
@@ -6930,6 +6936,25 @@ describe('classifyItems', () => {
       expect(updatedIds).toEqual(['page-1'])
     })
 
+    // Real-world: a site builder's shop feed carries no dates and gives a product a new anchor when
+    // the shop edits its page, while every other product keeps its own.
+    it('should update an undated product with a new anchor when another product keeps its own', async () => {
+      const keptProduct = makePage(1, 'NTmZsevc', 'First product')
+      const value: ClassifyItemsInput = {
+        newItems: [keptProduct, makePage(2, '79yjEBgT', 'Second product')],
+        existingItems: [
+          makeMatchable({ ...keptProduct, id: 'product-1' }),
+          makeMatchable({ ...makePage(2, 'yrvwUsTL', 'Second product'), id: 'product-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['product-2'])
+    })
+
     it('should not overwrite a stored topic with a new reply to it', async () => {
       const topic = {
         guid: 'https://example.com/topic-1',
@@ -6937,12 +6962,13 @@ describe('classifyItems', () => {
         title: 'Topic',
         content: 'Question',
       }
-      const makeReply = (reply: number): NewItem => {
+      const makeReply = (reply: number) => {
         return {
           guid: `https://example.com/topic-1#p${reply}`,
           link: `https://example.com/topic-1#p${reply}`,
           title: `Reply ${reply}`,
           content: `Answer ${reply}`,
+          publishedAt: new Date(Date.UTC(2026, 0, reply)),
         }
       }
       // The stored fragment that comes again is what turns the sibling check on.
@@ -6953,7 +6979,10 @@ describe('classifyItems', () => {
           ...storedPosts,
           makeMatchable({ ...keptPage, id: 'page-1' }),
           makeMatchable({ ...topic, id: 'topic' }),
-          makeMatchable({ ...makeReply(2), id: 'reply-2' }),
+          {
+            ...makeMatchable({ ...makeReply(2), id: 'reply-2' }),
+            publishedAt: makeReply(2).publishedAt,
+          },
         ],
       }
       const { inserts, updates } = await classifyItems(value)
