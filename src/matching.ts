@@ -23,6 +23,7 @@ import type {
 } from './types.js'
 
 const ownSignalKeys = ['enclosureHash', 'guidFragmentHash', 'linkHash'] as const
+const titleAndSignalKeys = ['titleHash', 'linkFragmentHash', ...ownSignalKeys] as const
 
 // Compute stats for a single signal from a set of hash values.
 export const computeSignalStats = (values: Array<string | null>): FeedProfileStats => {
@@ -217,6 +218,18 @@ export const agreesOnOwnSignal = (
       incoming[key] === candidate[key] &&
       guidTwins.every((twin) => twin[key] !== incoming[key])
     )
+  })
+}
+
+// True when the incoming item and a candidate share a title and agree on every enclosure, guid
+// fragment and link, a missing one included.
+export const agreesOnTitleAndSignals = (incoming: ItemHashes, candidate: ItemHashes): boolean => {
+  if (isNullish(incoming.titleHash)) {
+    return false
+  }
+
+  return titleAndSignalKeys.every((key) => {
+    return (incoming[key] ?? null) === (candidate[key] ?? null)
   })
 }
 
