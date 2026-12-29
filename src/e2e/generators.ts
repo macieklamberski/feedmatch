@@ -86,7 +86,10 @@ const composeNumbers = (numbers: fc.Arbitrary<number>) => {
     enclosures: numbers,
     publishedAt: fc.integer({ min: 1, max: 28 }),
     // A field this item lacks, whatever the rest of the feed has.
-    missing: fc.option(fields, { freq: 50, nil: undefined }),
+    missing: fc.oneof(
+      { weight: 49, arbitrary: fc.constant(undefined) },
+      { weight: 1, arbitrary: fields },
+    ),
   })
 }
 
@@ -111,7 +114,7 @@ const composeFeed = (style: Style, rows: Array<Row>): Array<NewItem> => {
 // Few numbers for many items, so guids, links and titles often repeat.
 const shortRows = fc.array(composeNumbers(fc.nat(4)), { minLength: 1, maxLength: 5 })
 
-// Each item has two numbers of its own per field, so another draw of the feed is an edited copy.
+// Each item has two numbers of its own per field, so a second long feed is an edited copy.
 const longFeedRows = fc.tuple(
   ...Array.from({ length: 55 }, (_, index) => composeNumbers(fc.constantFrom(index, index + 55))),
 )
@@ -145,14 +148,14 @@ const editedInStyle = fc.tuple(style, rows, rows).map(([style, first, second]) =
   return [composeFeed(style, first), composeFeed(style, second)]
 })
 
-// A feed and a later copy of it. A copy in another style is a site that moved.
+// Two feeds in one style, often an edited copy. A feed in another style is a site that moved.
 export const editedFeed = fc.oneof(
   { weight: 9, arbitrary: editedInStyle },
   { weight: 1, arbitrary: fc.tuple(feed, feed) },
 )
 
-// Items that share guid, link and title are stored as one, with the text of the item that comes
-// first and the date the next match is measured from. So their order changes the result.
+// Items that share guid, link and title can be stored as one, and a tie between them goes to the
+// first. So their order can change the result.
 const distinctFeed = feed.filter((items) => {
   const keys = items.map((item) => JSON.stringify([item.guid, item.link, item.title]))
 
