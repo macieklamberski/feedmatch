@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   agreesOnOwnSignal,
+  agreesOnTitleAndSignals,
   agreesOnUniqueIdentifier,
   applyCandidateFilters,
   buildMatchIndex,
@@ -2062,6 +2063,57 @@ describe('applyCandidateFilters', () => {
 
     expect(contexts).toHaveLength(1)
     expect(contexts[0]).toEqual(expected)
+  })
+})
+
+describe('agreesOnTitleAndSignals', () => {
+  it('should return true when title and link are equal', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkHash: 'link-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', linkHash: 'link-1' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(true)
+  })
+
+  it('should return false when the titles differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkHash: 'link-1' })
+    const candidate = makeHashes({ titleHash: 'title-2', linkHash: 'link-1' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when neither has a title', () => {
+    const incoming = makeHashes({ linkHash: 'link-1' })
+    const candidate = makeHashes({ linkHash: 'link-1' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when only the candidate has an enclosure', () => {
+    const incoming = makeHashes({ titleHash: 'title-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', enclosureHash: 'enc-1' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when the links differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkHash: 'link-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', linkHash: 'link-2' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when the link fragments differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkFragmentHash: 'fragment-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', linkFragmentHash: 'fragment-2' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when the guid fragments differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', guidFragmentHash: 'fragment-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', guidFragmentHash: 'fragment-2' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
   })
 })
 

@@ -25,6 +25,7 @@ import type {
 
 const linkKeys = ['linkHash', 'linkFragmentHash'] as const
 const ownSignalKeys = ['enclosureHash', 'guidFragmentHash', 'linkHash'] as const
+const titleAndSignalKeys = ['titleHash', 'linkFragmentHash', ...ownSignalKeys] as const
 
 // Compute stats for a single signal from a set of hash values.
 export const computeSignalStats = (values: Array<string | null>): FeedProfileStats => {
@@ -238,6 +239,18 @@ export const isFragmentSibling = (
   }
 
   return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent)
+}
+
+// True when the incoming item and a candidate share a title and agree on every enclosure, guid
+// fragment and link, a missing one included.
+export const agreesOnTitleAndSignals = (incoming: ItemHashes, candidate: ItemHashes): boolean => {
+  if (isNullish(incoming.titleHash)) {
+    return false
+  }
+
+  return titleAndSignalKeys.every((key) => {
+    return (incoming[key] ?? null) === (candidate[key] ?? null)
+  })
 }
 
 // In-memory filter: returns all existing items where any matchable hash matches. Does NOT apply

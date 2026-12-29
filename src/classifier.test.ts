@@ -7237,6 +7237,78 @@ describe('classifyItems', () => {
         expect(third.inserts).toHaveLength(0)
         expect(third.updates).toHaveLength(0)
       })
+
+      describe('one of them is edited later', () => {
+        const audioRow = makeMatchable({ ...audioItem, id: 'audio-row' })
+        const audioRowWithLink = makeMatchable({ ...audioItem, link, id: 'audio-row' })
+        const linkRow = makeMatchable({ ...linkItem, id: 'link-row' })
+        const editedLinkItem: NewItem = { ...linkItem, content: 'Edited notes' }
+
+        const scanAfterEdit = async (newItems: Array<NewItem>, rows: Array<ExistingItem>) => {
+          const noticeRows = notices.map((notice, index) => {
+            return makeMatchable({ ...notice, id: `notice-${index}` })
+          })
+
+          const { inserts, updates } = await classifyItems({
+            newItems: [...notices, ...newItems],
+            existingItems: [...noticeRows, ...rows],
+            fingerprintLevel: 'guid',
+          })
+
+          return { inserts, updatedIds: updates.map((update) => update.existingItemId) }
+        }
+
+        it('should update its row when the audio item comes first', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [audioItem, editedLinkItem],
+            [audioRow, linkRow],
+          )
+
+          expect(inserts).toHaveLength(0)
+          expect(updatedIds).toEqual(['link-row'])
+        })
+
+        it('should update its row when the audio item comes last', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [editedLinkItem, audioItem],
+            [audioRow, linkRow],
+          )
+
+          expect(inserts).toHaveLength(0)
+          expect(updatedIds).toEqual(['link-row'])
+        })
+
+        it('should update its row when the audio item comes first and its row kept the link', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [audioItem, editedLinkItem],
+            [audioRowWithLink, linkRow],
+          )
+
+          expect(inserts).toHaveLength(0)
+          expect(updatedIds).toEqual(['audio-row', 'link-row'])
+        })
+
+        it('should update its row when the audio item comes last and its row kept the link', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [editedLinkItem, audioItem],
+            [audioRowWithLink, linkRow],
+          )
+
+          expect(inserts).toHaveLength(0)
+          expect(updatedIds).toEqual(['audio-row', 'link-row'])
+        })
+
+        it('should insert it when its title is new', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [audioItem, { ...linkItem, title: 'Episode notes, part two' }],
+            [audioRowWithLink, linkRow],
+          )
+
+          expect(inserts).toHaveLength(1)
+          expect(inserts[0].item.title).toBe('Episode notes, part two')
+          expect(updatedIds).toEqual(['audio-row'])
+        })
+      })
     })
 
     it('should update both items when only their links change', async () => {

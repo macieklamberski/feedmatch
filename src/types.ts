@@ -135,6 +135,10 @@ export type InsertAction<T extends NewItem = NewItem> = {
   fingerprintHash: string
 }
 
+export type UnmatchedItem<T extends NewItem = NewItem> = InsertAction<T> & {
+  candidates: Array<ExistingItem>
+}
+
 export type UpdateAction<T extends NewItem = NewItem> = {
   item: IncomingItem<T>
   fingerprintHash: string
