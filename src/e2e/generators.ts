@@ -14,6 +14,8 @@ const guid = composeShapes<string>([
   [13, (number) => `https://example.com/${composeQuery({ p: number })}`],
   [10, () => undefined],
   [9, (number) => `https://example.com/thread#comment-${number}`],
+  // Comments n and n + 6 are on one post. Its weight is above its share, since one rule rests on it.
+  [9, (number) => `https://example.com/${composeQuery({ p: number % 6 })}#comment-${number}`],
   [3, (number) => `HTTPS://Example.com/posts/${number}`],
 ])
 
@@ -24,6 +26,7 @@ const link = composeShapes<string>([
   [15, (number) => `https://example.com/posts/${number}`],
   [12, (number) => `http://example.com/posts/${number}`],
   [5, (number) => `https://example.com/thread#comment-${number}`],
+  [5, (number) => `https://example.com/posts/${number % 6}#comment-${number}`],
   [3, (number) => `https://example.com/posts/${number}?utm_source=rss`],
   [3, () => 'https://example.com/'],
   [3, () => undefined],
@@ -164,4 +167,41 @@ export const shuffledFeed = distinctFeed.chain((items) => {
 
 export const shortenedFeed = distinctFeed.chain((items) => {
   return fc.tuple(fc.constant(items), fc.subarray(items))
+})
+
+const ownFields = ['guid', 'link', 'publishedAt'] as const
+
+// Twelve items that each hold one number in every field, so no two are one item.
+const ownFeed = style
+  .map((style) => {
+    const rows = Array.from({ length: 12 }, (_, index): Row => {
+      return {
+        guid: index,
+        link: index,
+        title: index,
+        summary: index,
+        content: index,
+        enclosures: index,
+        publishedAt: index + 1,
+      }
+    })
+
+    return composeFeed(style, rows)
+  })
+  .filter((items) => {
+    return ownFields.every((field) => {
+      const values = items.flatMap((item) => item[field]?.valueOf() ?? [])
+
+      return new Set(values).size === items.length
+    })
+  })
+
+// The first item stays, while others leave and new ones arrive.
+export const renewedFeed = ownFeed.chain(([kept, ...others]) => {
+  return fc.tuple(fc.subarray(others), fc.subarray(others)).map(([before, after]) => {
+    return [
+      [kept, ...before],
+      [kept, ...after],
+    ]
+  })
 })

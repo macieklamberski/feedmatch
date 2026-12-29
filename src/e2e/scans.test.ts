@@ -9,7 +9,7 @@ import type {
   NewItem,
 } from '../types.js'
 import { runOptions } from './constants.js'
-import { editedFeed, feed, shortenedFeed, shuffledFeed } from './generators.js'
+import { editedFeed, feed, renewedFeed, shortenedFeed, shuffledFeed } from './generators.js'
 
 const scanFeeds = async (
   feeds: Array<Array<NewItem>>,
@@ -106,6 +106,16 @@ describe('repeated scans of random feeds', () => {
   it('should not update stored items when a feed gains new ones', async () => {
     const property = fc.asyncProperty(shortenedFeed, async ([value, shortened]) => {
       const [, second] = await scanFeeds([shortened, value])
+
+      expect(second.updates).toHaveLength(0)
+    })
+
+    await fc.assert(property, runOptions)
+  })
+
+  it('should not update a stored item that left the feed with a new one', async () => {
+    const property = fc.asyncProperty(renewedFeed, async ([value, renewed]) => {
+      const [, second] = await scanFeeds([value, renewed])
 
       expect(second.updates).toHaveLength(0)
     })
