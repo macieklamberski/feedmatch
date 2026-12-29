@@ -639,7 +639,9 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (!result) {
+    // Two items can match one stored item on different fields. A second update would overwrite the
+    // first, and the next scan would insert the lost item again.
+    if (!result || claimedExistingIds.has(result.match.id)) {
       // Several stored copies are no clear match, but one equal to the item means it is stored.
       const storedCopy = levelFilteredCandidates.find((existing) => {
         return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
