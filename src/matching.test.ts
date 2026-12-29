@@ -2094,6 +2094,20 @@ describe('agreesOnTitleAndSignals', () => {
     expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
   })
 
+  it('should return false when the links differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkHash: 'link-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', linkHash: 'link-2' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
+  it('should return false when the link fragments differ', () => {
+    const incoming = makeHashes({ titleHash: 'title-1', linkFragmentHash: 'fragment-1' })
+    const candidate = makeHashes({ titleHash: 'title-1', linkFragmentHash: 'fragment-2' })
+
+    expect(agreesOnTitleAndSignals(incoming, candidate)).toBe(false)
+  })
+
   it('should return false when the guid fragments differ', () => {
     const incoming = makeHashes({ titleHash: 'title-1', guidFragmentHash: 'fragment-1' })
     const candidate = makeHashes({ titleHash: 'title-1', guidFragmentHash: 'fragment-2' })
