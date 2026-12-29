@@ -6906,6 +6906,63 @@ describe('classifyItems', () => {
       expect(second.updates).toHaveLength(0)
     })
 
+    describe('both match one stored item on different fields', () => {
+      const guid = 'https://example.com/reference/index.html'
+      const link = 'https://example.com/episodes/1'
+      const enclosures = [{ url: 'https://example.com/1.mp3', type: 'audio/mpeg' }]
+      const stored: NewItem = { guid, link, enclosures, title: 'Episode' }
+      const audioItem: NewItem = { guid, enclosures, title: 'Episode audio' }
+      const linkItem: NewItem = { guid, link, title: 'Episode notes' }
+
+      const scanAfterStored = async (newItems: Array<NewItem>) => {
+        const first = await classifyItems({ newItems: [...notices, stored], existingItems: [] })
+        const existingItems = storeInserts(first)
+        const { fingerprintLevel } = first
+        const second = await classifyItems({ newItems, existingItems, fingerprintLevel })
+
+        return { existingItems, second }
+      }
+
+      it('should update it from the audio item when that comes first', async () => {
+        const { second } = await scanAfterStored([...notices, audioItem, linkItem])
+
+        expect(second.updates).toHaveLength(1)
+        expect(second.updates[0].item.title).toBe('Episode audio')
+        expect(second.updates[0].existingItemId).toBe('stored-25')
+        expect(second.inserts).toHaveLength(1)
+        expect(second.inserts[0].item.title).toBe('Episode notes')
+      })
+
+      it('should update it from the link item when that comes first', async () => {
+        const { second } = await scanAfterStored([...notices, linkItem, audioItem])
+
+        expect(second.updates).toHaveLength(1)
+        expect(second.updates[0].item.title).toBe('Episode notes')
+        expect(second.updates[0].existingItemId).toBe('stored-25')
+        expect(second.inserts).toHaveLength(1)
+        expect(second.inserts[0].item.title).toBe('Episode audio')
+      })
+
+      it('should change nothing when the same feed is scanned again', async () => {
+        const newItems = [...notices, audioItem, linkItem]
+        const { existingItems, second } = await scanAfterStored(newItems)
+        const [update] = second.updates
+        const [insert] = second.inserts
+        const third = await classifyItems({
+          newItems,
+          existingItems: [
+            ...existingItems.filter((existing) => existing.id !== update.existingItemId),
+            { ...update.item, id: update.existingItemId, publishedAt: undefined },
+            { ...insert.item, id: 'stored-26', publishedAt: undefined },
+          ],
+          fingerprintLevel: second.fingerprintLevel,
+        })
+
+        expect(third.inserts).toHaveLength(0)
+        expect(third.updates).toHaveLength(0)
+      })
+    })
+
     it('should update both items when only their links change', async () => {
       const episodes: Array<NewItem> = [
         {
