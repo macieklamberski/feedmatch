@@ -6945,10 +6945,13 @@ describe('classifyItems', () => {
           content: `Answer ${reply}`,
         }
       }
+      // The stored fragment that comes again is what turns the sibling check on.
+      const keptPage = makePage(1, 'intro', 'First text')
       const value: ClassifyItemsInput = {
-        newItems: [...posts, makeReply(3)],
+        newItems: [...posts, keptPage, makeReply(3)],
         existingItems: [
           ...storedPosts,
+          makeMatchable({ ...keptPage, id: 'page-1' }),
           makeMatchable({ ...topic, id: 'topic' }),
           makeMatchable({ ...makeReply(2), id: 'reply-2' }),
         ],
