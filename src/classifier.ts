@@ -79,8 +79,12 @@ export const findReconciliationCandidate = (
   const isGuidMatch = incoming.guidHash === existing.guidHash
   const isLinkMatch = incoming.linkHash === existing.linkHash
 
-  // Case 1: GUID differs, link is the same.
-  if (!isGuidMatch && isLinkMatch && isPresent(incoming.linkHash)) {
+  // Case 1: GUID differs or neither side has one, link is the same.
+  if (
+    (!isGuidMatch || isNullish(incoming.guidHash)) &&
+    isLinkMatch &&
+    isPresent(incoming.linkHash)
+  ) {
     return { match: existing, matchedBy: 'link' }
   }
 
