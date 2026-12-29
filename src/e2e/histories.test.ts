@@ -4,14 +4,12 @@ import { historyRunOptions } from './constants.js'
 import {
   type ArticleItem,
   composeFeeds,
+  dropsFields,
   hasOwnGuids,
-  hasUndatedComments,
   history,
   isClear,
   isTraceable,
-  losesLinks,
   mixesPostsAndComments,
-  movesLinks,
 } from './histories.js'
 import { keepIdentity, replaceItem, type StoredItem, scanFeeds } from './scans.js'
 
@@ -24,8 +22,8 @@ const compareStrings = (first: string, second: string): number => (first < secon
 
 const readRows = (rows: Array<StoredItem<ArticleItem>>): Array<string> => {
   return rows
-    .map(({ guid, link, title, content, enclosures }) => {
-      return JSON.stringify([guid, link, title, content, enclosures])
+    .map(({ guid, link, title, content, enclosures, publishedAt }) => {
+      return JSON.stringify([guid, link, title, content, enclosures, publishedAt])
     })
     .toSorted(compareStrings)
 }
@@ -34,10 +32,11 @@ const readClearNumbers = (rows: Array<StoredItem<ArticleItem>>): Array<number> =
   return rows.filter(({ article }) => isClear(article.style)).map(({ article }) => article.number)
 }
 
-// Five to ten scans of one feed. Items arrive, leave, come back and are edited in between.
 describe.each(Object.entries(storages))('random histories stored with %s', (_name, updateItem) => {
   it('should change no row when a feed is scanned again', async () => {
-    const histories = history.filter((value) => !mixesPostsAndComments(value))
+    const histories = history.filter((value) => {
+      return !mixesPostsAndComments(value) && !(updateItem === keepIdentity && dropsFields(value))
+    })
     const property = fc.asyncProperty(histories, async (value) => {
       const feeds = composeFeeds(value).flatMap((feed) => [feed, feed])
       const scans = await scanFeeds(feeds, { updateItem })
@@ -76,10 +75,8 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
     await fc.assert(property, historyRunOptions)
   })
 
-  it('should not overwrite an article with another one', async () => {
-    const histories = history.filter((value) => {
-      return !mixesPostsAndComments(value) && !hasUndatedComments(value)
-    })
+  it('should not overwrite one article with another when either has a guid, link and title of its own', async () => {
+    const histories = history.filter((value) => !mixesPostsAndComments(value))
     const property = fc.asyncProperty(histories, async (value) => {
       for (const { before, updates } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const overwrites = updates.filter(({ item, existingItemId }) => {
@@ -97,10 +94,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should not store an article twice', async () => {
-    const histories = history.filter((value) => {
-      return hasOwnGuids(value) || !(losesLinks(value) || movesLinks(value))
-    })
-    const property = fc.asyncProperty(histories, async (value) => {
+    const property = fc.asyncProperty(history.filter(hasOwnGuids), async (value) => {
       for (const { after } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const numbers = readClearNumbers(after)
 

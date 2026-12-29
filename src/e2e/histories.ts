@@ -1,5 +1,5 @@
 import * as fc from 'fast-check'
-import { composeQuery } from 'trousse'
+import { composeQuery, isPresent } from 'trousse'
 import type { NewItem } from '../types.js'
 
 type Version = {
@@ -31,6 +31,8 @@ const commentGuid: Shape<string> = ({ number }) => {
   return `https://example.com/${composeQuery({ p: number % 2 })}#comment-${number}`
 }
 
+const newGuid: Shape<string> = ({ number, scan }) => `tag:example.com,2026:${number}-${scan}`
+
 const postLink: Shape<string> = (version) => composeUrl(version, `/posts/${version.number}`)
 const queryLink: Shape<string> = (version) => {
   return composeUrl(version, `/${composeQuery({ p: version.number })}`)
@@ -59,6 +61,10 @@ const newTokenFile: Shape<NewItem['enclosures']> = ({ number, scan }) => {
   return composeFile(`${number}.mp3${composeQuery({ token: scan })}`, 'audio/mpeg')
 }
 
+const newImage: Shape<NewItem['enclosures']> = ({ number, scan }) => {
+  return composeFile(`${number}-${scan}.jpg`, 'image/jpeg')
+}
+
 const shapes = {
   guid: composeShapes<string>([
     [30, opaqueGuid],
@@ -70,7 +76,7 @@ const shapes = {
     // An anchor that counts edits, then an anchor and a guid made anew on each scan.
     [6, (version) => `https://example.com/posts/${version.number}#${100 + countEdits(version)}`],
     [6, ({ number, scan }) => `https://example.com/posts/${number}#scan-${scan}`],
-    [6, ({ number, scan }) => `tag:example.com,2026:${number}-${scan}`],
+    [6, newGuid],
   ]),
   link: composeShapes<string>([
     [40, postLink],
@@ -91,7 +97,7 @@ const shapes = {
     [10, ({ number }) => composeFile(`${number}.mp3`, 'audio/mpeg')],
     [8, ({ number }) => composeFile(`${number}.jpg`, 'image/jpeg')],
     [8, newTokenFile],
-    [6, ({ number, scan }) => composeFile(`${number}-${scan}.jpg`, 'image/jpeg')],
+    [6, newImage],
     [4, () => composeFile('show.mp3', 'audio/mpeg')],
   ]),
   publishedAt: composeShapes<Date>([
@@ -137,7 +143,7 @@ type History = {
   // One style per article. Most feeds write every item the same way.
   styles: Array<Style>
   steps: Array<Step>
-  // Items that never change. Beside them, guids and links count as unique.
+  // Items that never change. Beside them, guids and links count as unique in most feeds.
   paddingCount: number
 }
 
@@ -256,17 +262,13 @@ export const mixesPostsAndComments = ({ styles }: History): boolean => {
   return styles.some(isPostStyle) && styles.some(isCommentStyle)
 }
 
-// Nothing tells a new undated comment from an older one that was edited.
-export const hasUndatedComments = ({ styles }: History): boolean => {
-  return styles.some((style) => isCommentStyle(style) && style.publishedAt !== ownDate)
+// An update that keeps a dropped link or file leaves a row the item no longer equals.
+export const dropsFields = ({ steps }: History): boolean => {
+  return steps.some(({ dropped }) => isPresent(dropped))
 }
 
-export const losesLinks = ({ steps }: History): boolean => {
+const losesLinks = ({ steps }: History): boolean => {
   return steps.some(({ dropped }) => dropped?.field === 'link')
-}
-
-export const movesLinks = ({ steps }: History): boolean => {
-  return steps.some(({ edits }) => edits.some(({ field }) => field === 'link'))
 }
 
 // No two items share a guid, so an item with another link is an edit.
@@ -274,8 +276,12 @@ export const hasOwnGuids = ({ styles }: History): boolean => {
   return styles.every(({ guid }) => clearGuids.includes(guid))
 }
 
-// Something in the feed stays the same for an unchanged item, on every scan.
+// An unchanged item keeps its own guid, or a comment's guid, or else its link and title.
 export const isTraceable = (history: History): boolean => {
+  if (hasOwnGuids(history)) {
+    return true
+  }
+
   const { styles } = history
   const [first] = styles
   const isOneStyle = styles.every((style) => style === first)
@@ -284,13 +290,14 @@ export const isTraceable = (history: History): boolean => {
     isOneStyle &&
     clearLinks.includes(first.link) &&
     first.title === ownTitle &&
-    first.enclosures !== newTokenFile
+    first.enclosures !== newTokenFile &&
+    !(first.guid === newGuid && first.enclosures === newImage)
   ) {
     return !losesLinks(history)
   }
 
   return styles.every(({ guid, link, enclosures }) => {
-    if (link === newAnchorLink || (enclosures === newTokenFile && !hasOwnGuids(history))) {
+    if (link === newAnchorLink || enclosures === newTokenFile) {
       return false
     }
 
