@@ -6815,6 +6815,11 @@ describe('classifyItems', () => {
       expect(scan3.inserts).toHaveLength(0)
     })
 
+    // The sibling check needs a date on both items, and makeMatchable stores none.
+    const makeDatedMatchable = (input: NewItem & { id: string }): ExistingItem => {
+      return { ...makeMatchable(input), publishedAt: input.publishedAt ?? undefined }
+    }
+
     const makeComment = (post: number, comment: number) => {
       return {
         guid: `https://example.com/?p=${post}#comment-${comment}`,
@@ -6830,12 +6835,7 @@ describe('classifyItems', () => {
       const value: ClassifyItemsInput = {
         newItems: [makeComment(1, 11), ...posts.slice(1).map((post) => makeComment(post, post))],
         existingItems: posts.map((post) => {
-          const comment = makeComment(post, post)
-
-          return {
-            ...makeMatchable({ ...comment, id: `comment-${post}` }),
-            publishedAt: comment.publishedAt,
-          }
+          return makeDatedMatchable({ ...makeComment(post, post), id: `comment-${post}` })
         }),
         fingerprintLevel: 'guid',
       }
@@ -6860,7 +6860,7 @@ describe('classifyItems', () => {
       }
       const value: ClassifyItemsInput = {
         newItems: [feedItem],
-        existingItems: [makeMatchable({ ...makeComment(1, 1), id: 'comment-1' })],
+        existingItems: [makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' })],
         fingerprintLevel: 'guid',
       }
       const expected: ClassifyItemsResult = {
@@ -6885,6 +6885,7 @@ describe('classifyItems', () => {
         link: `https://example.com/page-${page}.html#${anchor}`,
         title: `Page ${page}`,
         content,
+        publishedAt: new Date(Date.UTC(2026, 0, page)),
       }
     }
 
@@ -6905,8 +6906,8 @@ describe('classifyItems', () => {
           makePage(2, 'org1f0a2b3', 'Second text'),
         ],
         existingItems: [
-          makeMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
-          makeMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+          makeDatedMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
         ],
         fingerprintLevel: 'guid',
       }
@@ -6922,7 +6923,7 @@ describe('classifyItems', () => {
       const value: ClassifyItemsInput = {
         newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],
         existingItems: [
-          makeMatchable({
+          makeDatedMatchable({
             ...makePage(1, 'org649b812', '<h2 id="org649b812">Title</h2>'),
             id: 'page-1',
           }),
@@ -6936,15 +6937,18 @@ describe('classifyItems', () => {
       expect(updatedIds).toEqual(['page-1'])
     })
 
-    // Real-world: a site builder's shop feed carries no dates and gives a product a new anchor when
-    // the shop edits its page, while every other product keeps its own.
+    // Real-world: a site builder's shop feed carries no dates and gives a few products a new anchor
+    // while every other product keeps its own.
     it('should update an undated product with a new anchor when another product keeps its own', async () => {
-      const keptProduct = makePage(1, 'NTmZsevc', 'First product')
+      const makeProduct = (page: number, anchor: string): NewItem => {
+        return { ...makePage(page, anchor, `Product ${page}`), publishedAt: undefined }
+      }
+      const keptProduct = makeProduct(1, 'NTmZsevc')
       const value: ClassifyItemsInput = {
-        newItems: [keptProduct, makePage(2, '79yjEBgT', 'Second product')],
+        newItems: [keptProduct, makeProduct(2, '79yjEBgT')],
         existingItems: [
           makeMatchable({ ...keptProduct, id: 'product-1' }),
-          makeMatchable({ ...makePage(2, 'yrvwUsTL', 'Second product'), id: 'product-2' }),
+          makeMatchable({ ...makeProduct(2, 'yrvwUsTL'), id: 'product-2' }),
         ],
         fingerprintLevel: 'guid',
       }
@@ -6977,12 +6981,9 @@ describe('classifyItems', () => {
         newItems: [...posts, keptPage, makeReply(3)],
         existingItems: [
           ...storedPosts,
-          makeMatchable({ ...keptPage, id: 'page-1' }),
+          makeDatedMatchable({ ...keptPage, id: 'page-1' }),
           makeMatchable({ ...topic, id: 'topic' }),
-          {
-            ...makeMatchable({ ...makeReply(2), id: 'reply-2' }),
-            publishedAt: makeReply(2).publishedAt,
-          },
+          makeDatedMatchable({ ...makeReply(2), id: 'reply-2' }),
         ],
       }
       const { inserts, updates } = await classifyItems(value)
@@ -6997,11 +6998,12 @@ describe('classifyItems', () => {
           guid: `https://example.com/article#${revision}`,
           link: `https://example.com/article#${revision}`,
           title: `Title ${revision}`,
+          publishedAt: new Date(Date.UTC(2026, 0, 1)),
         }
       }
       const value: ClassifyItemsInput = {
         newItems: [...posts, makeRevision(8)],
-        existingItems: [...storedPosts, makeMatchable({ ...makeRevision(2), id: 'article' })],
+        existingItems: [...storedPosts, makeDatedMatchable({ ...makeRevision(2), id: 'article' })],
       }
       const { inserts, updates } = await classifyItems(value)
       const updatedIds = updates.map((update) => update.existingItemId)
@@ -7017,12 +7019,13 @@ describe('classifyItems', () => {
           link: `https://example.com/episode#${fragment}`,
           title: 'Episode',
           content: `Notes ${fragment}`,
+          publishedAt: new Date(Date.UTC(2026, 0, 1)),
           enclosures: [{ url: 'https://example.com/episode.mp3', type: 'audio/mpeg' }],
         }
       }
       const value: ClassifyItemsInput = {
         newItems: [...posts, makeEpisode(3)],
-        existingItems: [...storedPosts, makeMatchable({ ...makeEpisode(2), id: 'episode' })],
+        existingItems: [...storedPosts, makeDatedMatchable({ ...makeEpisode(2), id: 'episode' })],
       }
       const { inserts, updates } = await classifyItems(value)
       const updatedIds = updates.map((update) => update.existingItemId)

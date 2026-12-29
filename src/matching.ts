@@ -223,8 +223,8 @@ export const agreesOnOwnSignal = (
 }
 
 // True when both the guid fragment and the link differ, as they do for two comments on one post.
-// Under one link the guid fragment can be a revision counter, as in the BBC's `<article>#8`. A
-// comment carries a date, and an undated item can be a product whose anchor was generated anew.
+// Under one link the guid fragment can be a revision counter, as in the BBC's `<article>#8`. An
+// undated item is left alone, since it can be a product whose anchor was generated anew.
 export const isFragmentSibling = (
   incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
   candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
