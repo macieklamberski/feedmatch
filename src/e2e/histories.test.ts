@@ -35,7 +35,9 @@ const readClearNumbers = (rows: Array<StoredItem<ArticleItem>>): Array<number> =
 describe.each(Object.entries(storages))('random histories stored with %s', (_name, updateItem) => {
   it('should change no row when a feed is scanned again', async () => {
     const histories = history.filter((value) => {
-      return !mixesPostsAndComments(value) && !(updateItem === keepIdentity && dropsFields(value))
+      const keepsDroppedFields = updateItem === keepIdentity && dropsFields(value)
+
+      return !mixesPostsAndComments(value) && (hasOwnGuids(value) || !keepsDroppedFields)
     })
     const property = fc.asyncProperty(histories, async (value) => {
       const feeds = composeFeeds(value).flatMap((feed) => [feed, feed])

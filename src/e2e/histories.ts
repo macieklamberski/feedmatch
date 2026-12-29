@@ -262,7 +262,8 @@ export const mixesPostsAndComments = ({ styles }: History): boolean => {
   return styles.some(isPostStyle) && styles.some(isCommentStyle)
 }
 
-// An update that keeps a dropped link or file leaves a row the item no longer equals.
+// A step can drop a link or file. An update that keeps it leaves a row the item no longer equals,
+// and without a guid of its own the item is then stored again.
 export const dropsFields = ({ steps }: History): boolean => {
   return steps.some(({ dropped }) => isPresent(dropped))
 }
@@ -276,7 +277,8 @@ export const hasOwnGuids = ({ styles }: History): boolean => {
   return styles.every(({ guid }) => clearGuids.includes(guid))
 }
 
-// An unchanged item keeps its own guid, or a comment's guid, or else its link and title.
+// An unchanged item keeps its own guid, or a comment's guid, or else its link and title. Left out are
+// feeds where a new anchor or file on each scan outweighs them.
 export const isTraceable = (history: History): boolean => {
   if (hasOwnGuids(history)) {
     return true
