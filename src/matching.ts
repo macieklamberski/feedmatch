@@ -241,7 +241,7 @@ export const isFragmentSibling = (
 }
 
 // True when both items carry a date and a title, and both differ. A product or a topic whose anchor
-// moves with its date keeps its title.
+// moves with its date usually keeps its title.
 export const hasOtherDateAndTitle = (
   incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
   candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,

@@ -480,6 +480,13 @@ export const deduplicateItemsByFingerprint = <T extends NewItem>(
   return [...bestByFingerprint.values()]
 }
 
+// The guid with the title, for an item that has both.
+const composeTitleKey = ({ guidHash, titleHash }: ItemHashes): string | undefined => {
+  if (guidHash && titleHash) {
+    return `${guidHash}|${titleHash}`
+  }
+}
+
 // Classify new items against existing items into inserts/updates. Uses level-based fingerprinting
 // with auto-computed level when not provided.
 export const classifyItems = async <T extends NewItem>(
@@ -512,10 +519,17 @@ export const classifyItems = async <T extends NewItem>(
   const hasStableFragments = incomingItems.some((item) => {
     return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
   })
+  // An item that kept its title under a new fragment shows such a site.
+  const storedTitles = new Set(existingItems.map(composeTitleKey))
+  const hasRenewedFragments = incomingItems.some((item) => {
+    const titleKey = composeTitleKey(item)
+
+    return isPresent(item.guidFragmentHash) && isPresent(titleKey) && storedTitles.has(titleKey)
+  })
   const isOtherComment = (incoming: IncomingItem, candidate: ExistingItem): boolean => {
     return (
       isFragmentSibling(incoming, candidate) &&
-      (hasStableFragments || hasOtherDateAndTitle(incoming, candidate))
+      (hasStableFragments || (!hasRenewedFragments && hasOtherDateAndTitle(incoming, candidate)))
     )
   }
 

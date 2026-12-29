@@ -6928,10 +6928,73 @@ describe('classifyItems', () => {
         ],
         fingerprintLevel: 'guid',
       }
+      const { inserts, updates, fingerprintLevel } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+      expect(fingerprintLevel).toBe('guidFragment')
+    })
+
+    it('should insert every comment when a post without a fragment is unchanged', async () => {
+      const post: NewItem = {
+        guid: 'https://example.com/post-9',
+        link: 'https://example.com/post-9',
+        title: 'Post 9',
+        publishedAt: new Date(Date.UTC(2026, 0, 9)),
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [post, makeComment(1, 11), makeComment(2, 12)],
+        existingItems: [
+          makeDatedMatchable({ ...post, id: 'post-9' }),
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
       const { inserts, updates } = await classifyItems(value)
 
       expect(inserts).toHaveLength(2)
       expect(updates).toHaveLength(0)
+    })
+
+    it('should insert a second comment with the title of the first when another comment is stored', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...makeComment(1, 11), title: 'By: Reader 1' }, makeComment(2, 2)],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should update every item when all anchors and dates are new and one title is edited', async () => {
+      const edited: NewItem = {
+        ...makePage(1, 'orgdee8c8d', 'First text'),
+        title: 'Edited page 1',
+        publishedAt: new Date(Date.UTC(2026, 1, 1)),
+      }
+      const renewed: NewItem = {
+        ...makePage(2, 'org1f0a2b3', 'Second text'),
+        publishedAt: new Date(Date.UTC(2026, 1, 1)),
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [edited, renewed],
+        existingItems: [
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+          makeDatedMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1', 'page-2'])
     })
 
     // Real-world: a shop feed uses the time of the last change as a product's anchor and its date.
