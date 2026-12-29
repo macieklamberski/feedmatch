@@ -632,6 +632,23 @@ describe('findReconciliationCandidate', () => {
       expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
     })
 
+    it('should not match by link when neither side has a guid and the fragments differ', () => {
+      const incoming = makeIncoming({
+        linkHash: 'same-link',
+        linkFragmentHash: 'new-fragment',
+        titleHash: 'same-title',
+        contentHash: 'same-content',
+      })
+      const existing = makeExistingItem({
+        linkHash: 'same-link',
+        linkFragmentHash: 'old-fragment',
+        titleHash: 'same-title',
+        contentHash: 'same-content',
+      })
+
+      expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
+    })
+
     it('should not match by link when neither side has a guid or a text', () => {
       const incoming = makeIncoming({ linkHash: 'same-link', titleHash: 'same-title' })
       const existing = makeExistingItem({ linkHash: 'same-link', titleHash: 'same-title' })
