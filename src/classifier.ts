@@ -640,11 +640,15 @@ export const classifyItems = async <T extends NewItem>(
     })
 
     // Two items can match one stored item on different fields. A second update would overwrite the
-    // first, and the next scan would insert the lost item again.
+    // first, and the lost item would be inserted a scan late.
     if (!result || claimedExistingIds.has(result.match.id)) {
-      // Several stored copies are no clear match, but one equal to the item means it is stored.
+      // Several stored copies are no clear match, but one equal to the item means it is stored,
+      // unless this scan overwrites that copy.
       const storedCopy = levelFilteredCandidates.find((existing) => {
-        return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
+        return (
+          !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' }) &&
+          !updates.some((update) => update.existingItemId === existing.id)
+        )
       })
 
       if (storedCopy) {

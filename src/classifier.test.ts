@@ -6943,6 +6943,20 @@ describe('classifyItems', () => {
         expect(second.inserts[0].item.title).toBe('Episode audio')
       })
 
+      it('should insert the stored item itself when another item updates its row first', async () => {
+        const first = await classifyItems({ newItems: [...notices, stored], existingItems: [] })
+        const second = await classifyItems({
+          newItems: [...notices, { ...linkItem, enclosures: [{ url: `${link}.jpg` }] }, stored],
+          existingItems: storeInserts(first).map((item) => ({ ...item, enclosures: undefined })),
+          fingerprintLevel: first.fingerprintLevel,
+        })
+
+        expect(second.updates).toHaveLength(1)
+        expect(second.updates[0].item.title).toBe('Episode notes')
+        expect(second.inserts).toHaveLength(1)
+        expect(second.inserts[0].item.title).toBe('Episode')
+      })
+
       it('should change nothing when the same feed is scanned again', async () => {
         const newItems = [...notices, audioItem, linkItem]
         const { existingItems, second } = await scanAfterStored(newItems)
