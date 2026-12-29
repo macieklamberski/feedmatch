@@ -6972,6 +6972,36 @@ describe('classifyItems', () => {
       expect(updates).toHaveLength(0)
     })
 
+    it('should insert every comment when one has the title of a stored comment on another post', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), { ...makeComment(2, 12), title: 'By: Reader 1' }],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should insert a titled comment when an untitled one follows an untitled stored comment', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), { ...makeComment(2, 12), title: undefined }],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...{ ...makeComment(2, 2), title: undefined }, id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(1)
+    })
+
     it('should update every item when all anchors and dates are new and one title is edited', async () => {
       const edited: NewItem = {
         ...makePage(1, 'orgdee8c8d', 'First text'),
