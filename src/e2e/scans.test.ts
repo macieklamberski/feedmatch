@@ -1,51 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import * as fc from 'fast-check'
-import { classifyItems } from '../classifier.js'
-import type {
-  ClassifyItemsResult,
-  ExistingItem,
-  FingerprintLevel,
-  MatchUrlFn,
-  NewItem,
-} from '../types.js'
 import { runOptions } from './constants.js'
 import { editedFeed, feed, renewedFeed, shortenedFeed, shuffledFeed } from './generators.js'
-
-const scanFeeds = async (
-  feeds: Array<Array<NewItem>>,
-  matchUrlFn?: MatchUrlFn,
-): Promise<Array<ClassifyItemsResult>> => {
-  const results: Array<ClassifyItemsResult> = []
-  const existingItems: Array<ExistingItem> = []
-  let fingerprintLevel: FingerprintLevel | undefined
-
-  for (const newItems of feeds) {
-    const result = await classifyItems({
-      newItems,
-      existingItems,
-      fingerprintLevel,
-      matchUrlFn,
-    })
-
-    for (const { item, existingItemId } of result.updates) {
-      const index = existingItems.findIndex((existing) => existing.id === existingItemId)
-      const publishedAt = item.publishedAt ?? existingItems[index].publishedAt
-
-      existingItems[index] = { ...item, id: existingItemId, publishedAt }
-    }
-
-    for (const { item } of result.inserts) {
-      const publishedAt = item.publishedAt ?? undefined
-
-      existingItems.push({ ...item, id: existingItems.length, publishedAt })
-    }
-
-    fingerprintLevel = result.fingerprintLevel
-    results.push(result)
-  }
-
-  return results
-}
+import { scanFeeds } from './scans.js'
 
 describe('repeated scans of random feeds', () => {
   it('should change nothing when the same feed is scanned again', async () => {
@@ -126,7 +83,7 @@ describe('repeated scans of random feeds', () => {
   it('should give the same result with a matchUrlFn that changes no url', async () => {
     const property = fc.asyncProperty(editedFeed, async ([value, edited]) => {
       const expected = await scanFeeds([value, edited])
-      const received = await scanFeeds([value, edited], (url) => url)
+      const received = await scanFeeds([value, edited], { matchUrlFn: (url) => url })
 
       expect(received).toEqual(expected)
     })

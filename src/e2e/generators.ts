@@ -148,12 +148,6 @@ const editedInStyle = fc.tuple(style, rows, rows).map(([style, first, second]) =
   return [composeFeed(style, first), composeFeed(style, second)]
 })
 
-// Two feeds in one style, often an edited copy. A feed in another style is a site that moved.
-export const editedFeed = fc.oneof(
-  { weight: 9, arbitrary: editedInStyle },
-  { weight: 1, arbitrary: fc.tuple(feed, feed) },
-)
-
 // Items that share guid, link and title can be stored as one, and a tie between them goes to the
 // first. So their order can change the result.
 const distinctFeed = feed.filter((items) => {
@@ -198,6 +192,48 @@ const ownFeed = style
       return new Set(values).size === items.length
     })
   })
+
+// Posts of another section, enough for the guids of the feed to count as unique.
+const others = fc.constantFrom(0, 40).map((length) => {
+  return Array.from({ length }, (_, index): NewItem => {
+    return {
+      guid: `tag:example.org,2026:${index}`,
+      link: `https://example.org/${index}`,
+      title: `Other post ${index}`,
+    }
+  })
+})
+
+const splitFields = ['link', 'title', 'content', 'enclosures'] as const
+const lostFields = fc.subarray([...splitFields])
+
+const dropFields = (item: NewItem, fields: Array<(typeof splitFields)[number]>): NewItem => {
+  return { ...item, ...Object.fromEntries(fields.map((field) => [field, undefined])) }
+}
+
+// A stored episode comes back as two items with its guid, each with a part of its fields. Both can
+// match the stored one.
+const splitFeed = fc
+  .tuple(ownFeed, others, lostFields, lostFields)
+  .map(([[first], others, lostByOne, lostByOther]) => {
+    const episode: NewItem = {
+      ...first,
+      enclosures: [{ url: 'https://example.com/files/episode.mp3', type: 'audio/mpeg' }],
+    }
+    const parts = [dropFields(episode, lostByOne), dropFields(episode, lostByOther)]
+
+    return [
+      [episode, ...others],
+      [...parts, ...others],
+    ]
+  })
+
+// Two feeds in one style, often an edited copy. A feed in another style is a site that moved.
+export const editedFeed = fc.oneof(
+  { weight: 7, arbitrary: editedInStyle },
+  { weight: 1, arbitrary: fc.tuple(feed, feed) },
+  { weight: 2, arbitrary: splitFeed },
+)
 
 // The first item stays, while others leave and new ones arrive.
 export const renewedFeed = ownFeed.chain(([kept, ...others]) => {

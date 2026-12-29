@@ -9,3 +9,6 @@ const numRuns = Number(process.env.PROPERTY_RUNS ?? 1000)
 const seed = Number(process.env.PROPERTY_SEED ?? 20261227)
 
 export const runOptions: fc.Parameters<unknown> = { numRuns, seed }
+
+// A history holds up to forty scans, so it runs a quarter as often.
+export const historyRunOptions: fc.Parameters<unknown> = { numRuns: Math.ceil(numRuns / 4), seed }
