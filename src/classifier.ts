@@ -14,6 +14,7 @@ import {
   classifyCandidateFilters,
   computeFeedProfile,
   computeMatchPolicy,
+  hasOtherDateAndTitle,
   isFragmentSibling,
   prematchCandidateFilters,
   selectMatchingItem,
@@ -506,11 +507,17 @@ export const classifyItems = async <T extends NewItem>(
   const matchPolicy = computeMatchPolicy(feedProfile, { dateProximityDays })
 
   // Some sites generate every anchor anew on each build. A new fragment names another item only on a
-  // feed that still has a stored one.
+  // feed that still has a stored one, or when the date and the title are new too.
   const storedFragments = new Set(existingItems.map((item) => item.guidFragmentHash))
   const hasStableFragments = incomingItems.some((item) => {
     return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
   })
+  const isOtherComment = (incoming: IncomingItem, candidate: ExistingItem): boolean => {
+    return (
+      isFragmentSibling(incoming, candidate) &&
+      (hasStableFragments || hasOtherDateAndTitle(incoming, candidate))
+    )
+  }
 
   // Pre-match: find existing items that are true updates and exclude them from the level collision
   // set. A match is "strong enough" when it's by guid, enclosure, or title: those are unambiguously
@@ -531,7 +538,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: prematchCandidateFilters,
     })
 
-    if (!result || (hasStableFragments && isFragmentSibling(incomingItem, result.match))) {
+    if (!result || isOtherComment(incomingItem, result.match)) {
       continue
     }
 
@@ -647,7 +654,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (!result || (hasStableFragments && isFragmentSibling(item, result.match))) {
+    if (!result || isOtherComment(item, result.match)) {
       // Several stored copies are no clear match, but one equal to the item means it is stored.
       const storedCopy = levelFilteredCandidates.find((existing) => {
         return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })

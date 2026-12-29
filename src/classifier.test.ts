@@ -6919,6 +6919,58 @@ describe('classifyItems', () => {
       expect(fingerprintLevel).toBe('guid')
     })
 
+    it('should insert every comment when no stored comment is left in the feed', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), makeComment(2, 12)],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+    })
+
+    // Real-world: a shop feed uses the time of the last change as a product's anchor and its date.
+    it('should update a product when its anchor and date are new and its title is the same', async () => {
+      const makeProduct = (time: number): NewItem => {
+        return {
+          guid: `https://example.com/products/shirt#${time}`,
+          link: `https://example.com/products/shirt#${time}`,
+          title: 'Regular light blue shirt',
+          publishedAt: new Date(time * 1000),
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [makeProduct(1798552803)],
+        existingItems: [makeDatedMatchable({ ...makeProduct(1783198804), id: 'shirt' })],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['shirt'])
+    })
+
+    it('should update an item when its anchor and title are new and its date is the same', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...makePage(1, 'orgdee8c8d', 'First text'), title: 'Edited page 1' }],
+        existingItems: [
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1'])
+    })
+
     it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
       const value: ClassifyItemsInput = {
         newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],

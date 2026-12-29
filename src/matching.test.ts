@@ -12,6 +12,7 @@ import {
   dateProximityFilter,
   findMatchCandidates,
   hasLinkOnly,
+  hasOtherDateAndTitle,
   highUniquenessStrategies,
   isFragmentSibling,
   lowUniquenessStrategies,
@@ -2112,6 +2113,76 @@ describe('agreesOnOwnSignal', () => {
     const guidTwins = [makeHashes({ linkHash: 'link-2' })]
 
     expect(agreesOnOwnSignal(incoming, candidate, guidTwins)).toBe(false)
+  })
+})
+
+describe('hasOtherDateAndTitle', () => {
+  const stored = makeExistingItem({
+    titleHash: 'title-1',
+    publishedAt: new Date('2026-01-01T00:00:00Z'),
+  })
+  const other = {
+    ...stored,
+    titleHash: 'title-2',
+    publishedAt: new Date('2026-01-02T00:00:00Z'),
+  }
+
+  it('should return true when the date and the title differ', () => {
+    expect(hasOtherDateAndTitle(other, stored)).toBe(true)
+  })
+
+  it('should return false when the title is the same', () => {
+    const incoming = {
+      ...other,
+      titleHash: 'title-1',
+    }
+
+    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the date is the same', () => {
+    const incoming = {
+      ...other,
+      publishedAt: new Date('2026-01-01T00:00:00Z'),
+    }
+
+    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the incoming item has no title', () => {
+    const incoming = {
+      ...other,
+      titleHash: null,
+    }
+
+    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the stored item has no title', () => {
+    const candidate = {
+      ...stored,
+      titleHash: null,
+    }
+
+    expect(hasOtherDateAndTitle(other, candidate)).toBe(false)
+  })
+
+  it('should return false when the incoming item has no date', () => {
+    const incoming = {
+      ...other,
+      publishedAt: undefined,
+    }
+
+    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
+  })
+
+  it('should return false when the stored item has no date', () => {
+    const candidate = {
+      ...stored,
+      publishedAt: undefined,
+    }
+
+    expect(hasOtherDateAndTitle(other, candidate)).toBe(false)
   })
 })
 

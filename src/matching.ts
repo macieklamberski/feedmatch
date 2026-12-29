@@ -240,6 +240,22 @@ export const isFragmentSibling = (
   return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent)
 }
 
+// True when both items carry a date and a title, and both differ. A product or a topic whose anchor
+// moves with its date keeps its title.
+export const hasOtherDateAndTitle = (
+  incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
+  candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
+): boolean => {
+  return (
+    isPresent(incoming.publishedAt) &&
+    isPresent(candidate.publishedAt) &&
+    isPresent(incoming.titleHash) &&
+    isPresent(candidate.titleHash) &&
+    incoming.publishedAt.getTime() !== candidate.publishedAt.getTime() &&
+    incoming.titleHash !== candidate.titleHash
+  )
+}
+
 // In-memory filter: returns all existing items where any matchable hash matches. Does NOT apply
 // gating: that's selectMatchingItem's job. Non-matchable hashes (fragments, content, summary) are
 // excluded: too volatile or only used as tiebreakers. Title only checked when no strong hash
