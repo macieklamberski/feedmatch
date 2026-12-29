@@ -601,70 +601,13 @@ describe('findReconciliationCandidate', () => {
       expect(findReconciliationCandidate(incoming, existing)).toEqual(expected)
     })
 
-    it('should match by link when neither side has a guid', () => {
+    it('should not match when both GUIDs are null and links are the same (nothing to reconcile)', () => {
       const incoming = makeIncoming({
         linkHash: 'same-link',
         titleHash: 'same-title',
         contentHash: 'same-content',
       })
       const existing = makeExistingItem({
-        linkHash: 'same-link',
-        titleHash: 'same-title',
-        contentHash: 'same-content',
-      })
-      const expected: MatchResult = { match: existing, matchedBy: 'link' }
-
-      expect(findReconciliationCandidate(incoming, existing)).toEqual(expected)
-    })
-
-    it('should not match by link when neither side has a guid and the text differs', () => {
-      const incoming = makeIncoming({
-        linkHash: 'same-link',
-        titleHash: 'same-title',
-        contentHash: 'new-content',
-      })
-      const existing = makeExistingItem({
-        linkHash: 'same-link',
-        titleHash: 'same-title',
-        contentHash: 'old-content',
-      })
-
-      expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
-    })
-
-    it('should not match by link when neither side has a guid and the fragments differ', () => {
-      const incoming = makeIncoming({
-        linkHash: 'same-link',
-        linkFragmentHash: 'new-fragment',
-        titleHash: 'same-title',
-        contentHash: 'same-content',
-      })
-      const existing = makeExistingItem({
-        linkHash: 'same-link',
-        linkFragmentHash: 'old-fragment',
-        titleHash: 'same-title',
-        contentHash: 'same-content',
-      })
-
-      expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
-    })
-
-    it('should not match by link when neither side has a guid or a text', () => {
-      const incoming = makeIncoming({ linkHash: 'same-link', titleHash: 'same-title' })
-      const existing = makeExistingItem({ linkHash: 'same-link', titleHash: 'same-title' })
-
-      expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
-    })
-
-    it('should not match when both sides share the guid and the link', () => {
-      const incoming = makeIncoming({
-        guidHash: 'same-guid',
-        linkHash: 'same-link',
-        titleHash: 'same-title',
-        contentHash: 'same-content',
-      })
-      const existing = makeExistingItem({
-        guidHash: 'same-guid',
         linkHash: 'same-link',
         titleHash: 'same-title',
         contentHash: 'same-content',
@@ -6703,25 +6646,6 @@ describe('classifyItems', () => {
           { ...makeMatchable({ ...post, guid: 'guid-1', id: 'a' }), publishedAt: january4 },
           { ...makeMatchable({ ...post, guid: 'guid-1', id: 'b' }), publishedAt: january5 },
         ],
-      }
-      const { inserts, updates } = await classifyItems(value)
-      const updatedIds = updates.map((update) => update.existingItemId)
-
-      expect(inserts).toHaveLength(0)
-      expect(updatedIds).toEqual(['a'])
-    })
-
-    it('should update an item without a guid when its date moves past the window', async () => {
-      const item = {
-        link: 'https://example.com/post-1',
-        title: 'First post',
-        content: 'Text',
-      }
-      const january1 = new Date('2026-01-01T00:00:00Z')
-      const january9 = new Date('2026-01-09T00:00:00Z')
-      const value: ClassifyItemsInput = {
-        newItems: [{ ...item, publishedAt: january9 }],
-        existingItems: [{ ...makeMatchable({ ...item, id: 'a' }), publishedAt: january1 }],
       }
       const { inserts, updates } = await classifyItems(value)
       const updatedIds = updates.map((update) => update.existingItemId)

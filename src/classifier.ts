@@ -41,11 +41,11 @@ import type {
 const contentHashKeys = hashMeta.filter((meta) => meta.isContent).map((meta) => meta.key)
 const bodyHashKeys: Array<keyof ItemHashes> = ['contentHash', 'summaryHash']
 
-// Find an existing item that is the same post by its content fields (title, content, summary,
-// enclosure), although its guid, link or date moved.
+// Find an existing item where guid or link differs but all content fields match (title, content,
+// summary, enclosure).
 //
 // Two cases:
-// 1. Link matches (non-null), GUID changed or neither side has one → merge, update the guid.
+// 1. GUID changed, link matches (non-null) → merge, update the guid.
 // 2. Both GUIDs null, link differs → merge, update the link.
 //
 // publishedAt must agree only for case 2 and the domain migration below, where the text is the only
@@ -79,12 +79,8 @@ export const findReconciliationCandidate = (
   const isGuidMatch = incoming.guidHash === existing.guidHash
   const isLinkMatch = incoming.linkHash === existing.linkHash
 
-  // Without a guid, a fragment can be all that tells two posts of one page apart.
-  const isLinkWithoutGuidMatch =
-    isNullish(incoming.guidHash) && incoming.linkFragmentHash === existing.linkFragmentHash
-
-  // Case 1: GUID differs or neither side has one, link is the same.
-  if ((!isGuidMatch || isLinkWithoutGuidMatch) && isLinkMatch && isPresent(incoming.linkHash)) {
+  // Case 1: GUID differs, link is the same.
+  if (!isGuidMatch && isLinkMatch && isPresent(incoming.linkHash)) {
     return { match: existing, matchedBy: 'link' }
   }
 
