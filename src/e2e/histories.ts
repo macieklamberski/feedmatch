@@ -277,8 +277,9 @@ export const hasOwnGuids = ({ styles }: History): boolean => {
   return styles.every(({ guid }) => clearGuids.includes(guid))
 }
 
-// An unchanged item keeps its own guid, or a comment's guid, or else its link and title. Left out are
-// feeds where a new anchor or file on each scan outweighs them.
+// True only when an unchanged item keeps its own guid, a comment's guid, or else its link and title
+// on every scan. Unless every guid is an item's own, a new anchor or file on each scan can leave
+// the feed out.
 export const isTraceable = (history: History): boolean => {
   if (hasOwnGuids(history)) {
     return true

@@ -14,7 +14,8 @@ const guid = composeShapes<string>([
   [13, (number) => `https://example.com/${composeQuery({ p: number })}`],
   [10, () => undefined],
   [9, (number) => `https://example.com/thread#comment-${number}`],
-  // Comments n and n + 6 are on one post. Its weight is above its share, since one rule rests on it.
+  // Comments n and n + 6 are on one post. Its weight is above its share, since one rule rests on
+  // it.
   [9, (number) => `https://example.com/${composeQuery({ p: number % 6 })}#comment-${number}`],
   [3, (number) => `HTTPS://Example.com/posts/${number}`],
 ])
@@ -68,8 +69,9 @@ const publishedAt = composeShapes<Date>([
   [3, () => new Date(Date.UTC(2026, 0, 1))],
 ])
 
-// A feed writes a field the same way in every item. The weights are roughly the shares of feeds with
-// that shape in a sample of real ones. A rarer shape is raised to 3 so that short runs draw it too.
+// A feed writes a field the same way in every item. The weights are roughly the shares of feeds
+// with that shape in a sample of real ones. A rarer shape is raised to 3 so that short runs draw it
+// too.
 const shapes = { guid, link, title, summary, content, enclosures, publishedAt }
 const style = fc.record(shapes)
 const fields = fc.constantFrom(...(Object.keys(shapes) as Array<keyof typeof shapes>))
