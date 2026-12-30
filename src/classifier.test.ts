@@ -7298,14 +7298,17 @@ describe('classifyItems', () => {
           expect(updatedIds).toEqual(['audio-row', 'link-row'])
         })
 
-        it('should update its row when neither has a title', async () => {
+        it('should insert a new item without a title and keep the stored one that left', async () => {
+          const storedNote: NewItem = { guid, link, content: 'Notes for part one' }
+          const newNote: NewItem = { guid, link, content: 'Notes for part two' }
           const { inserts, updatedIds } = await scanAfterEdit(
-            [audioItem, { ...editedLinkItem, title: undefined }],
-            [audioRowWithLink, makeMatchable({ guid, link, id: 'link-row' })],
+            [audioItem, newNote],
+            [audioRowWithLink, makeMatchable({ ...storedNote, id: 'note-row' })],
           )
 
-          expect(inserts).toHaveLength(0)
-          expect(updatedIds).toEqual(['audio-row', 'link-row'])
+          expect(inserts).toHaveLength(1)
+          expect(inserts[0].item.content).toBe('Notes for part two')
+          expect(updatedIds).toEqual(['audio-row'])
         })
 
         it('should insert it when its title is new', async () => {
