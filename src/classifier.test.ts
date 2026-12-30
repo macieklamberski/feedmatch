@@ -6814,6 +6814,268 @@ describe('classifyItems', () => {
       expect(scan3.updates).toHaveLength(1)
       expect(scan3.inserts).toHaveLength(0)
     })
+
+    // The sibling check needs a date on both items, and makeMatchable stores none.
+    const makeDatedMatchable = (input: NewItem & { id: string }): ExistingItem => {
+      return { ...makeMatchable(input), publishedAt: input.publishedAt ?? undefined }
+    }
+
+    const makeComment = (post: number, comment: number) => {
+      return {
+        guid: `https://example.com/?p=${post}#comment-${comment}`,
+        link: `https://example.com/post-${post}/#comment-${comment}`,
+        title: `By: Reader ${comment}`,
+        content: `Comment ${comment}`,
+        publishedAt: new Date(Date.UTC(2026, 0, comment)),
+      }
+    }
+
+    it('should insert a second comment on a post whose first comment is stored', async () => {
+      const posts = Array.from({ length: 10 }, (_, index) => index + 1)
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), ...posts.slice(1).map((post) => makeComment(post, post))],
+        existingItems: posts.map((post) => {
+          return makeDatedMatchable({ ...makeComment(post, post), id: `comment-${post}` })
+        }),
+        fingerprintLevel: 'guid',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [
+          {
+            item: { ...makeComment(1, 11), ...computeItemHashes(makeComment(1, 11)) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+          },
+        ],
+        updates: [],
+        fingerprintLevel: 'guidFragment',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it('should update a stored comment when its text is edited', async () => {
+      const feedItem = {
+        ...makeComment(1, 1),
+        content: 'Edited comment',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [feedItem],
+        existingItems: [makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' })],
+        fingerprintLevel: 'guid',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+            existingItemId: 'comment-1',
+            matchedBy: 'guid',
+          },
+        ],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    const makePage = (page: number, anchor: string, content: string): NewItem => {
+      return {
+        guid: `https://example.com/page-${page}.html#${anchor}`,
+        link: `https://example.com/page-${page}.html#${anchor}`,
+        title: `Page ${page}`,
+        content,
+        publishedAt: new Date(Date.UTC(2026, 0, page)),
+      }
+    }
+
+    // Items without a fragment, enough for the feed's guids to count as unique.
+    const posts = Array.from({ length: 40 }, (_, index): NewItem => {
+      return {
+        guid: `https://example.com/post-${index}`,
+        link: `https://example.com/post-${index}`,
+        title: `Post ${index}`,
+      }
+    })
+    const storedPosts = posts.map((post, index) => makeMatchable({ ...post, id: `post-${index}` }))
+
+    it('should update every item when all anchors are generated anew and one text is edited', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [
+          makePage(1, 'orgdee8c8d', 'Edited text'),
+          makePage(2, 'org1f0a2b3', 'Second text'),
+        ],
+        existingItems: [
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+          makeDatedMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates, fingerprintLevel } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1', 'page-2'])
+      expect(fingerprintLevel).toBe('guid')
+    })
+
+    it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],
+        existingItems: [
+          makeDatedMatchable({
+            ...makePage(1, 'org649b812', '<h2 id="org649b812">Title</h2>'),
+            id: 'page-1',
+          }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1'])
+    })
+
+    // Real-world: a site builder's shop feed carries no dates and gives a few products a new anchor
+    // while every other product keeps its own.
+    it('should update an undated product with a new anchor when another product keeps its own', async () => {
+      const makeProduct = (page: number, anchor: string): NewItem => {
+        return { ...makePage(page, anchor, `Product ${page}`), publishedAt: undefined }
+      }
+      const keptProduct = makeProduct(1, 'NTmZsevc')
+      const value: ClassifyItemsInput = {
+        newItems: [keptProduct, makeProduct(2, '79yjEBgT')],
+        existingItems: [
+          makeMatchable({ ...keptProduct, id: 'product-1' }),
+          makeMatchable({ ...makeProduct(2, 'yrvwUsTL'), id: 'product-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['product-2'])
+    })
+
+    it('should not overwrite a stored topic with a new reply to it', async () => {
+      const topic = {
+        guid: 'https://example.com/topic-1',
+        link: 'https://example.com/topic-1',
+        title: 'Topic',
+        content: 'Question',
+      }
+      const makeReply = (reply: number) => {
+        return {
+          guid: `https://example.com/topic-1#p${reply}`,
+          link: `https://example.com/topic-1#p${reply}`,
+          title: `Reply ${reply}`,
+          content: `Answer ${reply}`,
+          publishedAt: new Date(Date.UTC(2026, 0, reply)),
+        }
+      }
+      // The stored fragment that comes again is what turns the sibling check on.
+      const keptPage = makePage(1, 'intro', 'First text')
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, keptPage, makeReply(3)],
+        existingItems: [
+          ...storedPosts,
+          makeDatedMatchable({ ...keptPage, id: 'page-1' }),
+          makeMatchable({ ...topic, id: 'topic' }),
+          makeDatedMatchable({ ...makeReply(2), id: 'reply-2' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should update an article when its guid and link both count revisions', async () => {
+      const makeRevision = (revision: number): NewItem => {
+        return {
+          guid: `https://example.com/article#${revision}`,
+          link: `https://example.com/article#${revision}`,
+          title: `Title ${revision}`,
+          publishedAt: new Date(Date.UTC(2026, 0, 1)),
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, makeRevision(8)],
+        existingItems: [...storedPosts, makeDatedMatchable({ ...makeRevision(2), id: 'article' })],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['article'])
+    })
+
+    it('should update an episode with the same audio file and a new fragment', async () => {
+      const makeEpisode = (fragment: number): NewItem => {
+        return {
+          guid: `https://example.com/episode#${fragment}`,
+          link: `https://example.com/episode#${fragment}`,
+          title: 'Episode',
+          content: `Notes ${fragment}`,
+          publishedAt: new Date(Date.UTC(2026, 0, 1)),
+          enclosures: [{ url: 'https://example.com/episode.mp3', type: 'audio/mpeg' }],
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [...posts, makeEpisode(3)],
+        existingItems: [...storedPosts, makeDatedMatchable({ ...makeEpisode(2), id: 'episode' })],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['episode'])
+    })
+
+    it('should update an article whose guid counts revisions at the guidFragment level', async () => {
+      const article = {
+        link: 'https://example.com/news/articles/ck98zyyer83mo',
+        title: 'Article title',
+      }
+      const feedItem = {
+        ...article,
+        guid: 'https://example.com/news/articles/ck98zyyer83mo#8',
+        title: 'Edited title',
+      }
+      const unchangedItem = {
+        guid: 'https://example.com/news/articles/c8d5zq0xw1po#0',
+        link: 'https://example.com/news/articles/c8d5zq0xw1po',
+        title: 'Unchanged article',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [unchangedItem, feedItem],
+        existingItems: [
+          makeMatchable({ ...unchangedItem, id: 'unchanged' }),
+          makeMatchable({
+            ...article,
+            guid: 'https://example.com/news/articles/ck98zyyer83mo#2',
+            id: 'article',
+          }),
+        ],
+        fingerprintLevel: 'guidFragment',
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [
+          {
+            item: { ...feedItem, ...computeItemHashes(feedItem) },
+            fingerprintHash: expect.stringMatching(hashRegex),
+            existingItemId: 'article',
+            matchedBy: 'guid',
+          },
+        ],
+        fingerprintLevel: 'guidFragment',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
   })
 
   describe('one guid shared by two items of a feed with unique guids', () => {
