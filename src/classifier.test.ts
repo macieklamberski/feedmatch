@@ -7054,19 +7054,29 @@ describe('classifyItems', () => {
       expect(updates).toHaveLength(0)
     })
 
-    it('should insert a titled comment when an untitled one follows an untitled stored comment', async () => {
+    it('should update every item when all anchors and dates are new and one title is edited', async () => {
+      const edited: NewItem = {
+        ...makePage(1, 'orgdee8c8d', 'First text'),
+        title: 'Edited page 1',
+        publishedAt: new Date(Date.UTC(2026, 1, 1)),
+      }
+      const renewed: NewItem = {
+        ...makePage(2, 'org1f0a2b3', 'Second text'),
+        publishedAt: new Date(Date.UTC(2026, 1, 1)),
+      }
       const value: ClassifyItemsInput = {
-        newItems: [makeComment(1, 11), { ...makeComment(2, 12), title: undefined }],
+        newItems: [edited, renewed],
         existingItems: [
-          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
-          makeDatedMatchable({ ...{ ...makeComment(2, 2), title: undefined }, id: 'comment-2' }),
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+          makeDatedMatchable({ ...makePage(2, 'org7c4d5e6', 'Second text'), id: 'page-2' }),
         ],
         fingerprintLevel: 'guid',
       }
       const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
 
-      expect(inserts).toHaveLength(1)
-      expect(updates).toHaveLength(1)
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1', 'page-2'])
     })
 
     it('should insert an edited item once when every build generates the anchors anew', async () => {

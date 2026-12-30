@@ -224,12 +224,10 @@ export const agreesOnOwnSignal = (
 
 // True when both the guid fragment and the link differ, as they do for two comments on one post.
 // Under one link the guid fragment can be a revision counter, as in the BBC's `<article>#8`. An
-// undated item is left alone, since it can be a product whose anchor was generated anew. With no
-// stored fragment left in the feed, the date and the title have to differ too.
+// undated item is left alone, since it can be a product whose anchor was generated anew.
 export const isFragmentSibling = (
   incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
   candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
-  hasStableFragments: boolean,
 ): boolean => {
   if (isNullish(incoming.publishedAt) || isNullish(candidate.publishedAt)) {
     return false
@@ -239,14 +237,7 @@ export const isFragmentSibling = (
     return isPresent(incoming[key]) && isPresent(candidate[key]) && incoming[key] !== candidate[key]
   }
 
-  const hasOtherDateAndTitle =
-    incoming.publishedAt.getTime() !== candidate.publishedAt.getTime() && isDifferent('titleHash')
-
-  return (
-    (hasStableFragments || hasOtherDateAndTitle) &&
-    isDifferent('guidFragmentHash') &&
-    linkKeys.some(isDifferent)
-  )
+  return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent)
 }
 
 // In-memory filter: returns all existing items where any matchable hash matches. Does NOT apply
