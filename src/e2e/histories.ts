@@ -215,7 +215,8 @@ export const composeFeeds = (
 }
 
 // A comments feed keeps one comment on every scan. When every stored one has left, a new comment
-// looks like an old one under a renewed anchor.
+// looks like an old one under a renewed anchor. The rule "should stop adding rows when the edits
+// end" needs this: seed 102 fails without it at `PROPERTY_RUNS=20000`.
 const keepComment = ({ styles, steps, paddingCount }: History): History => {
   const kept = styles.findIndex(isCommentStyle)
 
