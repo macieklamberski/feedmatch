@@ -49,10 +49,10 @@ const bodyHashKeys: Array<keyof ItemHashes> = ['contentHash', 'summaryHash']
 // 1. GUID changed, link matches (non-null) → merge, update the guid.
 // 2. Both GUIDs null, link differs → merge, update the link.
 //
-// publishedAt must agree only for case 2 and the domain migration below, where the text is the only
-// evidence. A shared link with byte-identical text is the same post whatever the date says, and
-// some feeds stamp every item with the render time. A GUID that differs only by its fragment is
-// weaker evidence, so both items need the same date.
+// publishedAt must agree for case 2 and the domain migration below, where the text is the only
+// evidence, and for case 1 when the GUIDs differ only by their fragment. Otherwise a shared link
+// with byte-identical text is the same post whatever the date says, and some feeds stamp every item
+// with the render time.
 export const findReconciliationCandidate = (
   incoming: IncomingItem,
   existing: ExistingItem,

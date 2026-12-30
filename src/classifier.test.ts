@@ -316,6 +316,73 @@ describe('findReconciliationCandidate', () => {
       expect(findReconciliationCandidate(incoming, existing)).toEqual(expected)
     })
 
+    const samePost: Partial<ItemHashes> = {
+      guidHash: 'guid',
+      guidFragmentHash: 'fragment-1',
+      linkHash: 'link',
+      titleHash: 'title',
+      contentHash: 'content',
+    }
+    const date = new Date('2024-01-01T00:00:00Z')
+
+    const newFragments: Array<string | null> = ['fragment-2', null]
+
+    it.each(newFragments)(
+      'should return link match when only the GUID fragment changed to %s',
+      (guidFragmentHash) => {
+        const incoming = makeIncoming({
+          ...samePost,
+          guidFragmentHash,
+          publishedAt: date,
+        })
+        const existing = makeExistingItem({
+          ...samePost,
+          publishedAt: date,
+        })
+        const expected: MatchResult = { match: existing, matchedBy: 'link' }
+
+        expect(findReconciliationCandidate(incoming, existing)).toEqual(expected)
+      },
+    )
+
+    it('should not match when only the link fragment changed', () => {
+      const incoming = makeIncoming({
+        ...samePost,
+        linkFragmentHash: 'fragment-2',
+        publishedAt: date,
+      })
+      const existing = makeExistingItem({
+        ...samePost,
+        linkFragmentHash: 'fragment-1',
+        publishedAt: date,
+      })
+
+      expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
+    })
+
+    const datePairs: Array<[Date | undefined, Date | undefined]> = [
+      [date, undefined],
+      [undefined, date],
+      [undefined, undefined],
+    ]
+
+    it.each(datePairs)(
+      'should not match on a new GUID fragment when the dates are %p and %p',
+      (incomingDate, existingDate) => {
+        const incoming = makeIncoming({
+          ...samePost,
+          guidFragmentHash: 'fragment-2',
+          publishedAt: incomingDate,
+        })
+        const existing = makeExistingItem({
+          ...samePost,
+          publishedAt: existingDate,
+        })
+
+        expect(findReconciliationCandidate(incoming, existing)).toBeUndefined()
+      },
+    )
+
     it('should not match when only one content field matches (below minReconciliationFields)', () => {
       const incoming = makeIncoming({
         guidHash: 'new-guid',
@@ -7090,7 +7157,6 @@ describe('classifyItems', () => {
 
     const otherItemFields: Array<Partial<NewItem>> = [
       { publishedAt: new Date(Date.UTC(2026, 0, 1, 1)) },
-      { publishedAt: undefined },
       { link: 'https://example.com/other-page.html#second' },
       { title: 'Other title' },
       { content: 'Other text' },
@@ -7117,25 +7183,6 @@ describe('classifyItems', () => {
         expect(updates).toHaveLength(0)
       },
     )
-
-    it('should insert an undated item with a new anchor when the stored item has no date either', async () => {
-      const kept = {
-        ...makePage(1, 'kept', 'Kept text'),
-        title: 'Kept',
-        publishedAt: undefined,
-      }
-      const value: ClassifyItemsInput = {
-        newItems: [{ ...makePage(1, 'second', 'Text'), publishedAt: undefined }, kept],
-        existingItems: [
-          makeMatchable({ ...makePage(1, 'first', 'Text'), id: 'first' }),
-          makeMatchable({ ...kept, id: 'kept' }),
-        ],
-      }
-      const { inserts, updates } = await classifyItems(value)
-
-      expect(inserts).toHaveLength(1)
-      expect(updates).toHaveLength(0)
-    })
 
     it('should insert an item equal to a stored one but for its anchor when the feed lists both', async () => {
       const value: ClassifyItemsInput = {
