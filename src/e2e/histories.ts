@@ -1,5 +1,5 @@
 import * as fc from 'fast-check'
-import { composeQuery, isPresent } from 'trousse'
+import { composeQuery } from 'trousse'
 import type { NewItem } from '../types.js'
 
 type Version = {
@@ -214,24 +214,6 @@ export const composeFeeds = (
     })
 }
 
-// A comments feed keeps one comment on every scan. When every stored one has left, a new comment
-// looks like an old one under a renewed anchor. The rule "should stop adding rows when the edits
-// end" needs this: seed 102 fails without it at `PROPERTY_RUNS=20000`.
-const keepComment = ({ styles, steps, paddingCount }: History): History => {
-  const kept = styles.findIndex(isCommentStyle)
-
-  return {
-    styles,
-    steps: steps.map((step) => {
-      return {
-        ...step,
-        isPresent: step.isPresent.map((isPresent, number) => isPresent || number === kept),
-      }
-    }),
-    paddingCount,
-  }
-}
-
 export const history: fc.Arbitrary<History> = fc
   .record({
     style,
@@ -244,7 +226,7 @@ export const history: fc.Arbitrary<History> = fc
       return others.find((other) => other.number === number)?.style ?? style
     })
 
-    return keepComment({ styles, steps, paddingCount })
+    return { styles, steps, paddingCount }
   })
 
 const clearGuids = [opaqueGuid, postGuid, queryGuid]
@@ -263,12 +245,6 @@ export const mixesPostsAndComments = ({ styles }: History): boolean => {
   return styles.some(isPostStyle) && styles.some(isCommentStyle)
 }
 
-// A step can drop a link or file. An update that keeps it leaves a row the item no longer equals,
-// and without a guid of its own the item is then stored again.
-export const dropsFields = ({ steps }: History): boolean => {
-  return steps.some(({ dropped }) => isPresent(dropped))
-}
-
 const losesLinks = ({ steps }: History): boolean => {
   return steps.some(({ dropped }) => dropped?.field === 'link')
 }
@@ -277,6 +253,16 @@ const losesLinks = ({ steps }: History): boolean => {
 export const hasOwnGuids = ({ styles }: History): boolean => {
   return styles.every(({ guid }) => clearGuids.includes(guid))
 }
+
+// Not handled: an update that keeps a link or file the feed dropped leaves a row the item no longer
+// equals. Without a guid of its own the item is then stored again. No known feed does this.
+export const keptFieldHistory = history.map((value): History => {
+  if (hasOwnGuids(value)) {
+    return value
+  }
+
+  return { ...value, steps: value.steps.map((step) => ({ ...step, dropped: undefined })) }
+})
 
 // True only when an unchanged item keeps its own guid, a comment's guid, or else its link and title
 // on every scan. Unless every guid is an item's own, a new anchor or file on each scan can leave

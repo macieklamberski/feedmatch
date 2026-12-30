@@ -4,11 +4,11 @@ import { historyRunOptions } from './constants.js'
 import {
   type ArticleItem,
   composeFeeds,
-  dropsFields,
   hasOwnGuids,
   history,
   isClear,
   isTraceable,
+  keptFieldHistory,
   mixesPostsAndComments,
 } from './histories.js'
 import { keepIdentity, replaceItem, type StoredItem, scanFeeds } from './scans.js'
@@ -33,12 +33,10 @@ const readClearNumbers = (rows: Array<StoredItem<ArticleItem>>): Array<number> =
 }
 
 describe.each(Object.entries(storages))('random histories stored with %s', (_name, updateItem) => {
-  it('should change no row when a feed is scanned again', async () => {
-    const histories = history.filter((value) => {
-      const keepsDroppedFields = updateItem === keepIdentity && dropsFields(value)
+  const storageHistory = updateItem === keepIdentity ? keptFieldHistory : history
 
-      return !mixesPostsAndComments(value) && (hasOwnGuids(value) || !keepsDroppedFields)
-    })
+  it('should change no row when a feed is scanned again', async () => {
+    const histories = storageHistory.filter((value) => !mixesPostsAndComments(value))
     const property = fc.asyncProperty(histories, async (value) => {
       const feeds = composeFeeds(value).flatMap((feed) => [feed, feed])
       const scans = await scanFeeds(feeds, { updateItem })
@@ -53,7 +51,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should update a stored item at most once per scan', async () => {
-    const property = fc.asyncProperty(history, async (value) => {
+    const property = fc.asyncProperty(storageHistory, async (value) => {
       for (const { updates } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const ids = updates.map((update) => update.existingItemId)
 
@@ -65,7 +63,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should stop adding rows when the edits end', async () => {
-    const property = fc.asyncProperty(history.filter(isTraceable), async (value) => {
+    const property = fc.asyncProperty(storageHistory.filter(isTraceable), async (value) => {
       const rounds = 4
       const scans = await scanFeeds(composeFeeds(value, rounds), { updateItem })
       const counts = scans.map(({ after }) => after.length)
@@ -78,7 +76,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should not overwrite one article with another when either has a guid, link and title of its own', async () => {
-    const histories = history.filter((value) => !mixesPostsAndComments(value))
+    const histories = storageHistory.filter((value) => !mixesPostsAndComments(value))
     const property = fc.asyncProperty(histories, async (value) => {
       for (const { before, updates } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const overwrites = updates.filter(({ item, existingItemId }) => {
@@ -96,7 +94,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should not store an article twice', async () => {
-    const property = fc.asyncProperty(history.filter(hasOwnGuids), async (value) => {
+    const property = fc.asyncProperty(storageHistory.filter(hasOwnGuids), async (value) => {
       for (const { after } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const numbers = readClearNumbers(after)
 
@@ -108,7 +106,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should store the same rows when each feed is reversed', async () => {
-    const histories = history.filter(({ styles }) => styles.every(isClear))
+    const histories = storageHistory.filter(({ styles }) => styles.every(isClear))
     const property = fc.asyncProperty(histories, async (value) => {
       const feeds = composeFeeds(value)
       const reversed = feeds.map((feed) => feed.toReversed())
