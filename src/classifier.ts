@@ -51,7 +51,8 @@ const bodyHashKeys: Array<keyof ItemHashes> = ['contentHash', 'summaryHash']
 //
 // publishedAt must agree only for case 2 and the domain migration below, where the text is the only
 // evidence. A shared link with byte-identical text is the same post whatever the date says, and
-// some feeds stamp every item with the render time.
+// some feeds stamp every item with the render time. A GUID that differs only by its fragment is
+// weaker evidence, so both items need the same date.
 export const findReconciliationCandidate = (
   incoming: IncomingItem,
   existing: ExistingItem,
@@ -77,7 +78,12 @@ export const findReconciliationCandidate = (
     return
   }
 
-  const isGuidMatch = incoming.guidHash === existing.guidHash
+  const isSameDate =
+    isPresent(incoming.publishedAt) &&
+    incoming.publishedAt.getTime() === existing.publishedAt?.getTime()
+  const isGuidMatch =
+    incoming.guidHash === existing.guidHash &&
+    (incoming.guidFragmentHash === existing.guidFragmentHash || !isSameDate)
   const isLinkMatch = incoming.linkHash === existing.linkHash
 
   // Case 1: GUID differs, link is the same.

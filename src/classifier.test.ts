@@ -6919,6 +6919,84 @@ describe('classifyItems', () => {
       expect(fingerprintLevel).toBe('guid')
     })
 
+    it('should update two items of one page when both anchors are generated anew', async () => {
+      const makeSection = (name: string, anchor: string): NewItem => {
+        return { ...makePage(1, anchor, `Text of ${name}`), title: name }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [makeSection('Intro', 'orgdee8c8d'), makeSection('Setup', 'org1f0a2b3')],
+        existingItems: [
+          makeDatedMatchable({ ...makeSection('Intro', 'org649b812'), id: 'intro' }),
+          makeDatedMatchable({ ...makeSection('Setup', 'org7c4d5e6'), id: 'setup' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['intro', 'setup'])
+    })
+
+    const otherItemFields: Array<Partial<NewItem>> = [
+      { publishedAt: new Date(Date.UTC(2026, 0, 1, 1)) },
+      { publishedAt: undefined },
+      { link: 'https://example.com/other-page.html#second' },
+      { title: 'Other title' },
+      { content: 'Other text' },
+      { enclosures: [{ url: 'https://example.com/other.mp3', type: 'audio/mpeg' }] },
+    ]
+
+    it.each(otherItemFields)(
+      'should insert an item with a new anchor on a stored page when it also differs by %j',
+      async (fields) => {
+        const kept = {
+          ...makePage(1, 'kept', 'Kept text'),
+          title: 'Kept',
+        }
+        const value: ClassifyItemsInput = {
+          newItems: [{ ...makePage(1, 'second', 'Text'), ...fields }, kept],
+          existingItems: [
+            makeDatedMatchable({ ...makePage(1, 'first', 'Text'), id: 'first' }),
+            makeDatedMatchable({ ...kept, id: 'kept' }),
+          ],
+        }
+        const { inserts, updates } = await classifyItems(value)
+
+        expect(inserts).toHaveLength(1)
+        expect(updates).toHaveLength(0)
+      },
+    )
+
+    it('should insert an undated item with a new anchor when the stored item has no date either', async () => {
+      const kept = {
+        ...makePage(1, 'kept', 'Kept text'),
+        title: 'Kept',
+        publishedAt: undefined,
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...makePage(1, 'second', 'Text'), publishedAt: undefined }, kept],
+        existingItems: [
+          makeMatchable({ ...makePage(1, 'first', 'Text'), id: 'first' }),
+          makeMatchable({ ...kept, id: 'kept' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should insert an item equal to a stored one but for its anchor when the feed lists both', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makePage(1, 'second', 'Text'), makePage(1, 'first', 'Text')],
+        existingItems: [makeDatedMatchable({ ...makePage(1, 'first', 'Text'), id: 'first' })],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
     it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
       const value: ClassifyItemsInput = {
         newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],
