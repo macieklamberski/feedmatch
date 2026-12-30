@@ -512,7 +512,7 @@ export const classifyItems = async <T extends NewItem>(
   const matchPolicy = computeMatchPolicy(feedProfile, { dateProximityDays })
 
   // Some sites generate every anchor anew on each build. A new fragment names another item only on a
-  // feed that still has a stored one.
+  // feed that still has a stored one, or when the date and the title are new too.
   const storedFragments = new Set(existingItems.map((item) => item.guidFragmentHash))
   const hasStableFragments = incomingItems.some((item) => {
     return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
@@ -537,7 +537,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: prematchCandidateFilters,
     })
 
-    if (!result || (hasStableFragments && isFragmentSibling(incomingItem, result.match))) {
+    if (!result || isFragmentSibling(incomingItem, result.match, hasStableFragments)) {
       continue
     }
 
@@ -658,7 +658,7 @@ export const classifyItems = async <T extends NewItem>(
     if (
       !result ||
       claimedExistingIds.has(result.match.id) ||
-      (hasStableFragments && isFragmentSibling(item, result.match))
+      isFragmentSibling(item, result.match, hasStableFragments)
     ) {
       // Several stored copies are no clear match, but one equal to the item means it is stored,
       // unless this scan overwrites that copy.

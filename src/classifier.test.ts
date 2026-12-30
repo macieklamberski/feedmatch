@@ -6919,6 +6919,157 @@ describe('classifyItems', () => {
       expect(fingerprintLevel).toBe('guid')
     })
 
+    it('should insert every comment when no stored comment is left in the feed', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), makeComment(2, 12)],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates, fingerprintLevel } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+      expect(fingerprintLevel).toBe('guidFragment')
+    })
+
+    it('should insert every comment when a post without a fragment is unchanged', async () => {
+      const post: NewItem = {
+        guid: 'https://example.com/post-9',
+        link: 'https://example.com/post-9',
+        title: 'Post 9',
+        publishedAt: new Date(Date.UTC(2026, 0, 9)),
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [post, makeComment(1, 11), makeComment(2, 12)],
+        existingItems: [
+          makeDatedMatchable({ ...post, id: 'post-9' }),
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should insert a second comment with the title of the first when another comment is stored', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...makeComment(1, 11), title: 'By: Reader 1' }, makeComment(2, 2)],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should insert every comment when one has the title of a stored comment on another post', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), { ...makeComment(2, 12), title: 'By: Reader 1' }],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...makeComment(2, 2), id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(2)
+      expect(updates).toHaveLength(0)
+    })
+
+    it('should insert a titled comment when an untitled one follows an untitled stored comment', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [makeComment(1, 11), { ...makeComment(2, 12), title: undefined }],
+        existingItems: [
+          makeDatedMatchable({ ...makeComment(1, 1), id: 'comment-1' }),
+          makeDatedMatchable({ ...{ ...makeComment(2, 2), title: undefined }, id: 'comment-2' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(1)
+    })
+
+    it('should insert an edited item once when every build generates the anchors anew', async () => {
+      const makeEdited = (anchor: string): NewItem => {
+        return {
+          ...makePage(1, anchor, 'First text'),
+          title: 'Edited page 1',
+          publishedAt: new Date(Date.UTC(2026, 1, 1)),
+        }
+      }
+      const stored = makeDatedMatchable({
+        ...makePage(1, 'org649b812', 'First text'),
+        id: 'page-1',
+      })
+      const first = await classifyItems({
+        newItems: [makeEdited('orgdee8c8d')],
+        existingItems: [stored],
+      })
+      const second = await classifyItems({
+        newItems: [makeEdited('org1f0a2b3')],
+        existingItems: [
+          stored,
+          makeDatedMatchable({ ...makeEdited('orgdee8c8d'), id: 'page-1-edited' }),
+        ],
+        fingerprintLevel: first.fingerprintLevel,
+      })
+      const updatedIds = second.updates.map((update) => update.existingItemId)
+
+      expect(first.inserts).toHaveLength(1)
+      expect(second.inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1-edited'])
+    })
+
+    // Real-world: a shop feed uses the time of the last change as a product's anchor and its date.
+    it('should update a product when its anchor and date are new and its title is the same', async () => {
+      const makeProduct = (time: number): NewItem => {
+        return {
+          guid: `https://example.com/products/shirt#${time}`,
+          link: `https://example.com/products/shirt#${time}`,
+          title: 'Regular light blue shirt',
+          publishedAt: new Date(time * 1000),
+        }
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [makeProduct(1798552803)],
+        existingItems: [makeDatedMatchable({ ...makeProduct(1783198804), id: 'shirt' })],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['shirt'])
+    })
+
+    it('should update an item when its anchor and title are new and its date is the same', async () => {
+      const value: ClassifyItemsInput = {
+        newItems: [{ ...makePage(1, 'orgdee8c8d', 'First text'), title: 'Edited page 1' }],
+        existingItems: [
+          makeDatedMatchable({ ...makePage(1, 'org649b812', 'First text'), id: 'page-1' }),
+        ],
+        fingerprintLevel: 'guid',
+      }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['page-1'])
+    })
+
     it('should update two items of one page when both anchors are generated anew', async () => {
       const makeSection = (name: string, anchor: string): NewItem => {
         return { ...makePage(1, anchor, `Text of ${name}`), title: name }
