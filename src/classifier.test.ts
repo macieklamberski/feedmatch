@@ -6949,7 +6949,7 @@ describe('classifyItems', () => {
     ]
 
     it.each(reportDays)(
-      'should insert a report of day %s with the text of the one of day %s on its page',
+      'should insert a report of day %p with the text of the one of day %p on its page',
       async (newDay, oldDay) => {
         const page = 'https://example.com/filings'
         const makeReport = (anchor: string, day?: number) => {
