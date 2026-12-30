@@ -18,10 +18,12 @@ import type {
   MatchStrategy,
   MatchStrategyContext,
   MatchStrategyResult,
+  NewItem,
   SelectMatchingItemInput,
   UpdateFilter,
 } from './types.js'
 
+const linkKeys = ['linkHash', 'linkFragmentHash'] as const
 const ownSignalKeys = ['enclosureHash', 'guidFragmentHash', 'linkHash'] as const
 const titleAndSignalKeys = ['titleHash', 'linkFragmentHash', ...ownSignalKeys] as const
 
@@ -219,6 +221,24 @@ export const agreesOnOwnSignal = (
       guidTwins.every((twin) => twin[key] !== incoming[key])
     )
   })
+}
+
+// True when both the guid fragment and the link differ, as they do for two comments on one post.
+// Under one link the guid fragment can be a revision counter, as in the BBC's `<article>#8`. An
+// undated item is left alone, since it can be a product whose anchor was generated anew.
+export const isFragmentSibling = (
+  incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
+  candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
+): boolean => {
+  if (isNullish(incoming.publishedAt) || isNullish(candidate.publishedAt)) {
+    return false
+  }
+
+  const isDifferent = (key: keyof ItemHashes): boolean => {
+    return isPresent(incoming[key]) && isPresent(candidate[key]) && incoming[key] !== candidate[key]
+  }
+
+  return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent)
 }
 
 // True when the incoming item and a candidate share a title and agree on every enclosure, guid
