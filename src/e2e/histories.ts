@@ -255,7 +255,8 @@ export const hasOwnGuids = ({ styles }: History): boolean => {
 }
 
 // Not handled: an update that keeps a link or file the feed dropped leaves a row the item no longer
-// equals. Without a guid of its own the item is then stored again. No known feed does this.
+// equals. Unless every item has a guid of its own, the item can then be stored again. No known
+// feed does this.
 export const keptFieldHistory = history.map((value): History => {
   if (hasOwnGuids(value)) {
     return value

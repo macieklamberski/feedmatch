@@ -51,7 +51,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should update a stored item at most once per scan', async () => {
-    const property = fc.asyncProperty(storageHistory, async (value) => {
+    const property = fc.asyncProperty(history, async (value) => {
       for (const { updates } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const ids = updates.map((update) => update.existingItemId)
 
@@ -76,7 +76,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should not overwrite one article with another when either has a guid, link and title of its own', async () => {
-    const histories = storageHistory.filter((value) => !mixesPostsAndComments(value))
+    const histories = history.filter((value) => !mixesPostsAndComments(value))
     const property = fc.asyncProperty(histories, async (value) => {
       for (const { before, updates } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const overwrites = updates.filter(({ item, existingItemId }) => {
@@ -94,7 +94,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should not store an article twice', async () => {
-    const property = fc.asyncProperty(storageHistory.filter(hasOwnGuids), async (value) => {
+    const property = fc.asyncProperty(history.filter(hasOwnGuids), async (value) => {
       for (const { after } of await scanFeeds(composeFeeds(value), { updateItem })) {
         const numbers = readClearNumbers(after)
 
@@ -106,7 +106,7 @@ describe.each(Object.entries(storages))('random histories stored with %s', (_nam
   })
 
   it('should store the same rows when each feed is reversed', async () => {
-    const histories = storageHistory.filter(({ styles }) => styles.every(isClear))
+    const histories = history.filter(({ styles }) => styles.every(isClear))
     const property = fc.asyncProperty(histories, async (value) => {
       const feeds = composeFeeds(value)
       const reversed = feeds.map((feed) => feed.toReversed())
