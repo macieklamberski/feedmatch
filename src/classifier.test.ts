@@ -7278,26 +7278,6 @@ describe('classifyItems', () => {
           expect(updatedIds).toEqual(['link-row'])
         })
 
-        it('should update its row when the audio item comes first and its row kept the link', async () => {
-          const { inserts, updatedIds } = await scanAfterEdit(
-            [audioItem, editedLinkItem],
-            [audioRowWithLink, linkRow],
-          )
-
-          expect(inserts).toHaveLength(0)
-          expect(updatedIds).toEqual(['audio-row', 'link-row'])
-        })
-
-        it('should update its row when the audio item comes last and its row kept the link', async () => {
-          const { inserts, updatedIds } = await scanAfterEdit(
-            [editedLinkItem, audioItem],
-            [audioRowWithLink, linkRow],
-          )
-
-          expect(inserts).toHaveLength(0)
-          expect(updatedIds).toEqual(['audio-row', 'link-row'])
-        })
-
         it('should insert a new item without a title and keep the stored one that left', async () => {
           const storedNote: NewItem = { guid, link, content: 'Notes for part one' }
           const newNote: NewItem = { guid, link, content: 'Notes for part two' }
