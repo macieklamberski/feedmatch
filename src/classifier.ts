@@ -693,8 +693,8 @@ export const classifyItems = async <T extends NewItem>(
   }
 
   // Without the stored items this scan already matched, one clear match can remain. It needs the
-  // same full fingerprint, since it can also be a stored item that left the feed. Without a title, a
-  // new item can't be told from an edited one.
+  // same full fingerprint, since it can also be a stored item that left the feed. Without a title,
+  // a new item can't be told from an edited one.
   for (const { item, fingerprintHash, candidates } of unmatchedItems) {
     const result = selectMatchingItem({
       incoming: excludeEnclosureFromIdentity(item),
