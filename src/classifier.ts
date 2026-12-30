@@ -8,7 +8,6 @@ import {
 } from './hashes.js'
 import {
   agreesOnOwnSignal,
-  agreesOnTitleAndSignals,
   agreesOnUniqueIdentifier,
   buildMatchIndex,
   changeFilter,
@@ -694,7 +693,8 @@ export const classifyItems = async <T extends NewItem>(
   }
 
   // Without the stored items this scan already matched, one clear match can remain. It needs the
-  // same title, link and enclosure, since it can also be a stored item that left the feed.
+  // same full fingerprint, since it can also be a stored item that left the feed. Without a title,
+  // a new item can't be told from an edited one.
   for (const { item, fingerprintHash, candidates } of unmatchedItems) {
     const result = selectMatchingItem({
       incoming: excludeEnclosureFromIdentity(item),
@@ -703,7 +703,11 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (result && agreesOnTitleAndSignals(item, result.match)) {
+    if (
+      result &&
+      isPresent(item.titleHash) &&
+      buildFingerprint(item, 'title') === buildFingerprint(result.match, 'title')
+    ) {
       applyMatch({ item, fingerprintHash }, result)
       continue
     }
