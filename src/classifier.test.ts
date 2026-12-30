@@ -6919,6 +6919,59 @@ describe('classifyItems', () => {
       expect(fingerprintLevel).toBe('guid')
     })
 
+    it('should update events of one page when each build renews every anchor and date', async () => {
+      const page = 'https://example.com/calendar?month=dec'
+      const makeEvents = (build: number) => {
+        return ['Worship', 'Bible class'].map((title) => {
+          return {
+            guid: `${page}#${build}-${title}`,
+            link: `${page}#${build}-${title}`,
+            title,
+            content: `${title} on Sunday at 09:00`,
+            publishedAt: new Date(Date.UTC(2026, 11, 13, build)),
+          }
+        })
+      }
+      const existingItems = makeEvents(1).map((event) => {
+        return makeDatedMatchable({ ...event, id: event.title })
+      })
+      const value: ClassifyItemsInput = { newItems: makeEvents(2), existingItems }
+      const { inserts, updates } = await classifyItems(value)
+      const updatedIds = updates.map((update) => update.existingItemId)
+
+      expect(inserts).toHaveLength(0)
+      expect(updatedIds).toEqual(['Worship', 'Bible class'])
+    })
+
+    it('should insert a report with the text of an older one on the same page', async () => {
+      const page = 'https://example.com/filings'
+      const makeReport = (anchor: string, day: number) => {
+        return {
+          guid: `${page}#${anchor}`,
+          link: `${page}#${anchor}`,
+          title: 'Quarterly report',
+          content: '3 related documents',
+          publishedAt: new Date(Date.UTC(2026, 10, day)),
+        }
+      }
+      const letter = {
+        guid: `${page}#letter`,
+        link: `${page}#letter`,
+        title: 'Letter',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [makeReport('second', 14), letter],
+        existingItems: [
+          makeDatedMatchable({ ...makeReport('first', 6), id: 'a' }),
+          makeMatchable({ ...letter, id: 'b' }),
+        ],
+      }
+      const { inserts, updates } = await classifyItems(value)
+
+      expect(inserts).toHaveLength(1)
+      expect(updates).toHaveLength(0)
+    })
+
     it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
       const value: ClassifyItemsInput = {
         newItems: [makePage(1, 'orgdee8c8d', '<h2 id="orgdee8c8d">Title</h2>')],
