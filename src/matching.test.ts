@@ -12,7 +12,6 @@ import {
   dateProximityFilter,
   findMatchCandidates,
   hasLinkOnly,
-  hasOtherDateAndTitle,
   highUniquenessStrategies,
   isFragmentSibling,
   lowUniquenessStrategies,
@@ -2116,81 +2115,12 @@ describe('agreesOnOwnSignal', () => {
   })
 })
 
-describe('hasOtherDateAndTitle', () => {
-  const stored = makeExistingItem({
-    titleHash: 'title-1',
-    publishedAt: new Date('2026-01-01T00:00:00Z'),
-  })
-  const other = {
-    ...stored,
-    titleHash: 'title-2',
-    publishedAt: new Date('2026-01-02T00:00:00Z'),
-  }
-
-  it('should return true when the date and the title differ', () => {
-    expect(hasOtherDateAndTitle(other, stored)).toBe(true)
-  })
-
-  it('should return false when the title is the same', () => {
-    const incoming = {
-      ...other,
-      titleHash: 'title-1',
-    }
-
-    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
-  })
-
-  it('should return false when the date is the same', () => {
-    const incoming = {
-      ...other,
-      publishedAt: new Date('2026-01-01T00:00:00Z'),
-    }
-
-    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
-  })
-
-  it('should return false when the incoming item has no title', () => {
-    const incoming = {
-      ...other,
-      titleHash: null,
-    }
-
-    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
-  })
-
-  it('should return false when the stored item has no title', () => {
-    const candidate = {
-      ...stored,
-      titleHash: null,
-    }
-
-    expect(hasOtherDateAndTitle(other, candidate)).toBe(false)
-  })
-
-  it('should return false when the incoming item has no date', () => {
-    const incoming = {
-      ...other,
-      publishedAt: undefined,
-    }
-
-    expect(hasOtherDateAndTitle(incoming, stored)).toBe(false)
-  })
-
-  it('should return false when the stored item has no date', () => {
-    const candidate = {
-      ...stored,
-      publishedAt: undefined,
-    }
-
-    expect(hasOtherDateAndTitle(other, candidate)).toBe(false)
-  })
-})
-
 describe('isFragmentSibling', () => {
   const stored = makeExistingItem({
     guidFragmentHash: 'guid-fragment-1',
     linkHash: 'link-1',
     linkFragmentHash: 'link-fragment-1',
+    titleHash: 'title-1',
     publishedAt: new Date('2026-01-01T00:00:00Z'),
   })
 
@@ -2201,7 +2131,7 @@ describe('isFragmentSibling', () => {
       linkFragmentHash: 'link-fragment-2',
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(true)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(true)
   })
 
   it('should return true when the guid fragment and link differ', () => {
@@ -2211,7 +2141,7 @@ describe('isFragmentSibling', () => {
       linkHash: 'link-2',
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(true)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(true)
   })
 
   it('should return false when the link is the same', () => {
@@ -2220,7 +2150,7 @@ describe('isFragmentSibling', () => {
       guidFragmentHash: 'guid-fragment-2',
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(false)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(false)
   })
 
   it('should return false when the guid fragment is the same', () => {
@@ -2229,7 +2159,7 @@ describe('isFragmentSibling', () => {
       linkFragmentHash: 'link-fragment-2',
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(false)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(false)
   })
 
   it('should return false when the incoming item has no guid fragment', () => {
@@ -2239,7 +2169,7 @@ describe('isFragmentSibling', () => {
       linkFragmentHash: 'link-fragment-2',
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(false)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(false)
   })
 
   it('should return false when the stored item has no guid fragment', () => {
@@ -2252,7 +2182,7 @@ describe('isFragmentSibling', () => {
       guidFragmentHash: null,
     }
 
-    expect(isFragmentSibling(incoming, candidate)).toBe(false)
+    expect(isFragmentSibling(incoming, candidate, true, false)).toBe(false)
   })
 
   it('should return false when the incoming item has no date', () => {
@@ -2263,7 +2193,7 @@ describe('isFragmentSibling', () => {
       publishedAt: undefined,
     }
 
-    expect(isFragmentSibling(incoming, stored)).toBe(false)
+    expect(isFragmentSibling(incoming, stored, true, false)).toBe(false)
   })
 
   it('should return false when the stored item has no date', () => {
@@ -2277,7 +2207,52 @@ describe('isFragmentSibling', () => {
       publishedAt: undefined,
     }
 
-    expect(isFragmentSibling(incoming, candidate)).toBe(false)
+    expect(isFragmentSibling(incoming, candidate, true, false)).toBe(false)
+  })
+
+  describe('when no stored fragment is left in the feed', () => {
+    const other = {
+      ...stored,
+      guidFragmentHash: 'guid-fragment-2',
+      linkFragmentHash: 'link-fragment-2',
+      titleHash: 'title-2',
+      publishedAt: new Date('2026-01-02T00:00:00Z'),
+    }
+
+    it('should return true when the date and the title differ', () => {
+      expect(isFragmentSibling(other, stored, false, false)).toBe(true)
+    })
+
+    it('should return false when the title is the same', () => {
+      const incoming = {
+        ...other,
+        titleHash: 'title-1',
+      }
+
+      expect(isFragmentSibling(incoming, stored, false, false)).toBe(false)
+    })
+
+    it('should return false when the date is the same', () => {
+      const incoming = {
+        ...other,
+        publishedAt: new Date('2026-01-01T00:00:00Z'),
+      }
+
+      expect(isFragmentSibling(incoming, stored, false, false)).toBe(false)
+    })
+
+    it('should return false when the incoming item has no title', () => {
+      const incoming = {
+        ...other,
+        titleHash: null,
+      }
+
+      expect(isFragmentSibling(incoming, stored, false, false)).toBe(false)
+    })
+
+    it('should return false when the feed has renewed its fragments', () => {
+      expect(isFragmentSibling(other, stored, false, true)).toBe(false)
+    })
   })
 })
 

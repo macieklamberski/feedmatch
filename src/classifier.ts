@@ -14,7 +14,6 @@ import {
   classifyCandidateFilters,
   computeFeedProfile,
   computeMatchPolicy,
-  hasOtherDateAndTitle,
   isFragmentSibling,
   prematchCandidateFilters,
   selectMatchingItem,
@@ -480,13 +479,6 @@ export const deduplicateItemsByFingerprint = <T extends NewItem>(
   return [...bestByFingerprint.values()]
 }
 
-// The guid with the title, for an item that has both.
-const composeTitleKey = ({ guidHash, titleHash }: ItemHashes): string | undefined => {
-  if (guidHash && titleHash) {
-    return `${guidHash}|${titleHash}`
-  }
-}
-
 // Classify new items against existing items into inserts/updates. Uses level-based fingerprinting
 // with auto-computed level when not provided.
 export const classifyItems = async <T extends NewItem>(
@@ -519,19 +511,14 @@ export const classifyItems = async <T extends NewItem>(
   const hasStableFragments = incomingItems.some((item) => {
     return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
   })
-  // An item that kept its title under a new fragment shows such a site.
-  const storedTitles = new Set(existingItems.map(composeTitleKey))
-  const hasRenewedFragments = incomingItems.some((item) => {
-    const titleKey = composeTitleKey(item)
 
-    return isPresent(item.guidFragmentHash) && isPresent(titleKey) && storedTitles.has(titleKey)
+  // An item that kept its title under a new fragment shows such a site.
+  const storedTitles = new Set(existingItems.map((item) => `${item.guidHash}|${item.titleHash}`))
+  const hasRenewedFragments = incomingItems.some((item) => {
+    const titleKey = `${item.guidHash}|${item.titleHash}`
+
+    return item.guidFragmentHash && item.titleHash && storedTitles.has(titleKey)
   })
-  const isOtherComment = (incoming: IncomingItem, candidate: ExistingItem): boolean => {
-    return (
-      isFragmentSibling(incoming, candidate) &&
-      (hasStableFragments || (!hasRenewedFragments && hasOtherDateAndTitle(incoming, candidate)))
-    )
-  }
 
   // Pre-match: find existing items that are true updates and exclude them from the level collision
   // set. A match is "strong enough" when it's by guid, enclosure, or title: those are unambiguously
@@ -552,7 +539,10 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: prematchCandidateFilters,
     })
 
-    if (!result || isOtherComment(incomingItem, result.match)) {
+    if (
+      !result ||
+      isFragmentSibling(incomingItem, result.match, hasStableFragments, hasRenewedFragments)
+    ) {
       continue
     }
 
@@ -668,10 +658,20 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (!result || isOtherComment(item, result.match)) {
-      // Several stored copies are no clear match, but one equal to the item means it is stored.
+    // Two items can match one stored item on different fields. A second update would overwrite the
+    // first, and the lost item would be inserted a scan late.
+    if (
+      !result ||
+      claimedExistingIds.has(result.match.id) ||
+      isFragmentSibling(item, result.match, hasStableFragments, hasRenewedFragments)
+    ) {
+      // Several stored copies are no clear match, but one equal to the item means it is stored,
+      // unless this scan overwrites that copy.
       const storedCopy = levelFilteredCandidates.find((existing) => {
-        return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
+        return (
+          !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' }) &&
+          !updates.some((update) => update.existingItemId === existing.id)
+        )
       })
 
       if (storedCopy) {
@@ -679,11 +679,7 @@ export const classifyItems = async <T extends NewItem>(
         continue
       }
 
-      inserts.push({
-        item,
-        fingerprintHash,
-      })
-
+      inserts.push({ item, fingerprintHash })
       continue
     }
 

@@ -224,10 +224,13 @@ export const agreesOnOwnSignal = (
 
 // True when both the guid fragment and the link differ, as they do for two comments on one post.
 // Under one link the guid fragment can be a revision counter, as in the BBC's `<article>#8`. An
-// undated item is left alone, since it can be a product whose anchor was generated anew.
+// undated item is left alone, since it can be a product whose anchor was generated anew. With no
+// stored fragment left in the feed, the date and the title have to differ too.
 export const isFragmentSibling = (
   incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
   candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
+  hasStableFragments: boolean,
+  hasRenewedFragments: boolean,
 ): boolean => {
   if (isNullish(incoming.publishedAt) || isNullish(candidate.publishedAt)) {
     return false
@@ -237,22 +240,13 @@ export const isFragmentSibling = (
     return isPresent(incoming[key]) && isPresent(candidate[key]) && incoming[key] !== candidate[key]
   }
 
-  return isDifferent('guidFragmentHash') && linkKeys.some(isDifferent)
-}
+  const hasOtherDateAndTitle =
+    incoming.publishedAt.getTime() !== candidate.publishedAt.getTime() && isDifferent('titleHash')
 
-// True when both items carry a date and a title, and both differ. A product or a topic whose anchor
-// moves with its date usually keeps its title.
-export const hasOtherDateAndTitle = (
-  incoming: ItemHashes & Pick<NewItem, 'publishedAt'>,
-  candidate: ItemHashes & Pick<ExistingItem, 'publishedAt'>,
-): boolean => {
   return (
-    isPresent(incoming.publishedAt) &&
-    isPresent(candidate.publishedAt) &&
-    isPresent(incoming.titleHash) &&
-    isPresent(candidate.titleHash) &&
-    incoming.publishedAt.getTime() !== candidate.publishedAt.getTime() &&
-    incoming.titleHash !== candidate.titleHash
+    (hasStableFragments || (!hasRenewedFragments && hasOtherDateAndTitle)) &&
+    isDifferent('guidFragmentHash') &&
+    linkKeys.some(isDifferent)
   )
 }
 
