@@ -52,7 +52,7 @@ const bodyHashKeys: Array<keyof ItemHashes> = ['contentHash', 'summaryHash']
 // publishedAt must agree only for case 2 and the domain migration below, where the text is the only
 // evidence. A shared link with byte-identical text is the same post whatever the date says, and
 // some feeds stamp every item with the render time. A guid that differs only by its fragment is
-// weaker evidence, so its dates must be at most a week apart.
+// weaker evidence, so both need a date, less than a week apart.
 export const findReconciliationCandidate = (
   incoming: IncomingItem,
   existing: ExistingItem,
@@ -78,11 +78,11 @@ export const findReconciliationCandidate = (
     return
   }
 
-  const incomingTime = incoming.publishedAt?.getTime() ?? 0
-  const existingTime = existing.publishedAt?.getTime() ?? 0
-  const isWithinWeek = Math.abs(incomingTime - existingTime) <= 7 * 24 * 60 * 60 * 1000
+  const incomingTime = incoming.publishedAt?.getTime() ?? Number.NaN
+  const existingTime = existing.publishedAt?.getTime() ?? Number.NaN
+  const isWithinWeek = Math.abs(incomingTime - existingTime) < 7 * 24 * 60 * 60 * 1000
 
-  // Known limit: two posts of one page and one week with the same text still merge.
+  // Known limit: two posts of one page with the same text, less than a week apart, still merge.
   const isGuidMatch =
     incoming.guidHash === existing.guidHash &&
     (incoming.guidFragmentHash === existing.guidFragmentHash || !isWithinWeek)
@@ -151,7 +151,7 @@ export const hasAmbiguousIdentity = (
 
 type ReconciliationCandidate = { existing: ExistingItem; result: MatchResult }
 
-// Rows that all share the incoming link and its content are copies of one post, left behind by
+// Rows that all share the incoming link and its content count as copies of one post, left behind by
 // scans that could not reconcile them, so the most recent one takes the merge. Without a link in
 // common the text is all that separates two posts, and those candidates are left to phase 2.
 const narrowToLatestCopy = (

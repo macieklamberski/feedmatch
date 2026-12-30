@@ -6943,34 +6943,42 @@ describe('classifyItems', () => {
       expect(updatedIds).toEqual(['Worship', 'Bible class'])
     })
 
-    it('should insert a report with the text of an older one on the same page', async () => {
-      const page = 'https://example.com/filings'
-      const makeReport = (anchor: string, day: number) => {
-        return {
-          guid: `${page}#${anchor}`,
-          link: `${page}#${anchor}`,
-          title: 'Quarterly report',
-          content: '3 related documents',
-          publishedAt: new Date(Date.UTC(2026, 10, day)),
-        }
-      }
-      const letter = {
-        guid: `${page}#letter`,
-        link: `${page}#letter`,
-        title: 'Letter',
-      }
-      const value: ClassifyItemsInput = {
-        newItems: [makeReport('second', 14), letter],
-        existingItems: [
-          makeDatedMatchable({ ...makeReport('first', 6), id: 'a' }),
-          makeMatchable({ ...letter, id: 'b' }),
-        ],
-      }
-      const { inserts, updates } = await classifyItems(value)
+    const reportDays: Array<[number | undefined, number | undefined]> = [
+      [13, 6],
+      [undefined, undefined],
+    ]
 
-      expect(inserts).toHaveLength(1)
-      expect(updates).toHaveLength(0)
-    })
+    it.each(reportDays)(
+      'should insert a report of day %s with the text of the one of day %s on its page',
+      async (newDay, oldDay) => {
+        const page = 'https://example.com/filings'
+        const makeReport = (anchor: string, day?: number) => {
+          return {
+            guid: `${page}#${anchor}`,
+            link: `${page}#${anchor}`,
+            title: 'Quarterly report',
+            content: '3 related documents',
+            publishedAt: day ? new Date(Date.UTC(2026, 10, day)) : undefined,
+          }
+        }
+        const letter = {
+          guid: `${page}#letter`,
+          link: `${page}#letter`,
+          title: 'Letter',
+        }
+        const value: ClassifyItemsInput = {
+          newItems: [makeReport('second', newDay), letter],
+          existingItems: [
+            makeDatedMatchable({ ...makeReport('first', oldDay), id: 'a' }),
+            makeMatchable({ ...letter, id: 'b' }),
+          ],
+        }
+        const { inserts, updates } = await classifyItems(value)
+
+        expect(inserts).toHaveLength(1)
+        expect(updates).toHaveLength(0)
+      },
+    )
 
     it('should update an item whose text holds its anchor when the anchor is generated anew', async () => {
       const value: ClassifyItemsInput = {
