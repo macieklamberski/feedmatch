@@ -7298,6 +7298,16 @@ describe('classifyItems', () => {
           expect(updatedIds).toEqual(['audio-row', 'link-row'])
         })
 
+        it('should update its row when neither has a title', async () => {
+          const { inserts, updatedIds } = await scanAfterEdit(
+            [audioItem, { ...editedLinkItem, title: undefined }],
+            [audioRowWithLink, makeMatchable({ guid, link, id: 'link-row' })],
+          )
+
+          expect(inserts).toHaveLength(0)
+          expect(updatedIds).toEqual(['audio-row', 'link-row'])
+        })
+
         it('should insert it when its title is new', async () => {
           const { inserts, updatedIds } = await scanAfterEdit(
             [audioItem, { ...linkItem, title: 'Episode notes, part two' }],
