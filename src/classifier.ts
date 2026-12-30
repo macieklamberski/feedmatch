@@ -36,6 +36,7 @@ import type {
   MatchUrlFn,
   NewItem,
   ReconcileInsertsResult,
+  UnmatchedItem,
   UpdateAction,
 } from './types.js'
 
@@ -605,6 +606,22 @@ export const classifyItems = async <T extends NewItem>(
   const inserts: Array<InsertAction<T>> = []
   const updates: Array<UpdateAction<T>> = []
   const claimedExistingIds = new Set<ItemIdLike>()
+  const unmatchedItems: Array<UnmatchedItem<T>> = []
+
+  const applyMatch = (
+    { item, fingerprintHash }: InsertAction<T>,
+    { match, matchedBy }: MatchResult,
+  ): void => {
+    claimedExistingIds.add(match.id)
+
+    const shouldUpdate = updateFilters.every((filter) => {
+      return filter.shouldUpdate({ existing: match, incoming: item, matchedBy })
+    })
+
+    if (shouldUpdate) {
+      updates.push({ item, fingerprintHash, existingItemId: match.id, matchedBy })
+    }
+  }
 
   for (const fingerprintedItem of deduplicatedItems) {
     const { fingerprint, ...rest } = fingerprintedItem
@@ -647,10 +664,20 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: classifyCandidateFilters,
     })
 
-    if (!result || (hasStableFragments && isFragmentSibling(item, result.match))) {
-      // Several stored copies are no clear match, but one equal to the item means it is stored.
+    // Two items can match one stored item on different fields. A second update would overwrite the
+    // first, and the lost item would be inserted a scan late.
+    if (
+      !result ||
+      claimedExistingIds.has(result.match.id) ||
+      (hasStableFragments && isFragmentSibling(item, result.match))
+    ) {
+      // Several stored copies are no clear match, but one equal to the item means it is stored,
+      // unless this scan overwrites that copy.
       const storedCopy = levelFilteredCandidates.find((existing) => {
-        return !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' })
+        return (
+          !changeFilter.shouldUpdate({ existing, incoming: item, matchedBy: 'guid' }) &&
+          !updates.some((update) => update.existingItemId === existing.id)
+        )
       })
 
       if (storedCopy) {
@@ -658,32 +685,34 @@ export const classifyItems = async <T extends NewItem>(
         continue
       }
 
-      inserts.push({
-        item,
-        fingerprintHash,
-      })
-
+      unmatchedItems.push({ item, fingerprintHash, candidates: levelFilteredCandidates })
       continue
     }
 
-    claimedExistingIds.add(result.match.id)
+    applyMatch({ item, fingerprintHash }, result)
+  }
 
-    const shouldUpdate = updateFilters.every((filter) => {
-      return filter.shouldUpdate({
-        existing: result.match,
-        incoming: item,
-        matchedBy: result.matchedBy,
-      })
+  // Without the stored items this scan already matched, one clear match can remain. It needs the
+  // same full fingerprint, since it can also be a stored item that left the feed. Without a title,
+  // a new item can't be told from an edited one.
+  for (const { item, fingerprintHash, candidates } of unmatchedItems) {
+    const result = selectMatchingItem({
+      incoming: excludeEnclosureFromIdentity(item),
+      candidates: candidates.filter((candidate) => !claimedExistingIds.has(candidate.id)),
+      matchPolicy,
+      candidateFilters: classifyCandidateFilters,
     })
 
-    if (shouldUpdate) {
-      updates.push({
-        item,
-        fingerprintHash,
-        existingItemId: result.match.id,
-        matchedBy: result.matchedBy,
-      })
+    if (
+      result &&
+      isPresent(item.titleHash) &&
+      buildFingerprint(item, 'title') === buildFingerprint(result.match, 'title')
+    ) {
+      applyMatch({ item, fingerprintHash }, result)
+      continue
     }
+
+    inserts.push({ item, fingerprintHash })
   }
 
   // Reconciliation: reclassify inserts that match existing items by content.
