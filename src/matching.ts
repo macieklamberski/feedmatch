@@ -323,158 +323,82 @@ export const buildMatchIndex = (
   }
 }
 
-// Match strategy: GUID with enclosure/guidFragment/link disambiguation.
-export const matchByGuid = (context: MatchStrategyContext): MatchStrategyResult => {
+type MatchBySignalOptions = {
+  signal: MatchSignal
+  key: keyof ItemHashes
+  narrowingKeys: Array<keyof ItemHashes>
+}
+
+// Match on one signal. Several matches are narrowed by each further hash in turn.
+const matchBySignal = (
+  context: MatchStrategyContext,
+  { signal, key, narrowingKeys }: MatchBySignalOptions,
+): MatchStrategyResult => {
   const { incoming, candidates, filtered } = context
 
-  if (!incoming.guidHash) {
+  if (!incoming[key]) {
     return { outcome: 'pass' }
   }
 
-  const byGuid = filtered(
-    'guid',
+  const matches = filtered(
+    signal,
     candidates.filter((candidate) => {
-      return candidate.guidHash === incoming.guidHash
+      return candidate[key] === incoming[key]
     }),
   )
 
-  if (byGuid.length === 1) {
-    return { outcome: 'matched', result: { match: byGuid[0], matchedBy: 'guid' } }
+  if (matches.length === 0) {
+    return { outcome: 'pass' }
   }
 
-  if (byGuid.length > 1) {
-    // Try narrowing by enclosure.
-    if (incoming.enclosureHash) {
-      const byEnclosure = byGuid.filter((candidate) => {
-        return candidate.enclosureHash === incoming.enclosureHash
-      })
-
-      if (byEnclosure.length === 1) {
-        return { outcome: 'matched', result: { match: byEnclosure[0], matchedBy: 'guid' } }
-      }
-    }
-
-    // Try narrowing by guid fragment.
-    if (incoming.guidFragmentHash) {
-      const byGuidFragment = byGuid.filter((candidate) => {
-        return candidate.guidFragmentHash === incoming.guidFragmentHash
-      })
-
-      if (byGuidFragment.length === 1) {
-        return {
-          outcome: 'matched',
-          result: { match: byGuidFragment[0], matchedBy: 'guid' },
-        }
-      }
-    }
-
-    // Try narrowing by link.
-    if (incoming.linkHash) {
-      const byLink = byGuid.filter((candidate) => {
-        return candidate.linkHash === incoming.linkHash
-      })
-
-      if (byLink.length === 1) {
-        return { outcome: 'matched', result: { match: byLink[0], matchedBy: 'guid' } }
-      }
-    }
-
-    return { outcome: 'ambiguous', source: 'guid', count: byGuid.length }
+  if (matches.length === 1) {
+    return { outcome: 'matched', result: { match: matches[0], matchedBy: signal } }
   }
 
-  return { outcome: 'pass' }
+  for (const narrowingKey of narrowingKeys) {
+    if (!incoming[narrowingKey]) {
+      continue
+    }
+
+    const narrowed = matches.filter((candidate) => {
+      return candidate[narrowingKey] === incoming[narrowingKey]
+    })
+
+    if (narrowed.length === 1) {
+      return { outcome: 'matched', result: { match: narrowed[0], matchedBy: signal } }
+    }
+  }
+
+  return { outcome: 'ambiguous', source: signal, count: matches.length }
+}
+
+// Match strategy: GUID with enclosure/guidFragment/link disambiguation.
+export const matchByGuid = (context: MatchStrategyContext): MatchStrategyResult => {
+  return matchBySignal(context, {
+    signal: 'guid',
+    key: 'guidHash',
+    narrowingKeys: ['enclosureHash', 'guidFragmentHash', 'linkHash'],
+  })
 }
 
 // Match strategy: link with linkFragment disambiguation.
 export const matchByLink = (context: MatchStrategyContext): MatchStrategyResult => {
-  const { incoming, candidates, filtered } = context
-
-  if (!incoming.linkHash) {
-    return { outcome: 'pass' }
-  }
-
-  const byLink = filtered(
-    'link',
-    candidates.filter((candidate) => {
-      return candidate.linkHash === incoming.linkHash
-    }),
-  )
-
-  if (byLink.length === 1) {
-    return { outcome: 'matched', result: { match: byLink[0], matchedBy: 'link' } }
-  }
-
-  if (byLink.length > 1) {
-    if (incoming.linkFragmentHash) {
-      const byFragment = byLink.filter((candidate) => {
-        return candidate.linkFragmentHash === incoming.linkFragmentHash
-      })
-
-      if (byFragment.length === 1) {
-        return { outcome: 'matched', result: { match: byFragment[0], matchedBy: 'link' } }
-      }
-    }
-
-    return { outcome: 'ambiguous', source: 'link', count: byLink.length }
-  }
-
-  return { outcome: 'pass' }
+  return matchBySignal(context, {
+    signal: 'link',
+    key: 'linkHash',
+    narrowingKeys: ['linkFragmentHash'],
+  })
 }
 
 // Match strategy: enclosure (no disambiguation).
 export const matchByEnclosure = (context: MatchStrategyContext): MatchStrategyResult => {
-  const { incoming, candidates, filtered } = context
-
-  if (!incoming.enclosureHash) {
-    return { outcome: 'pass' }
-  }
-
-  const byEnclosure = filtered(
-    'enclosure',
-    candidates.filter((candidate) => {
-      return candidate.enclosureHash === incoming.enclosureHash
-    }),
-  )
-
-  if (byEnclosure.length === 1) {
-    return {
-      outcome: 'matched',
-      result: { match: byEnclosure[0], matchedBy: 'enclosure' },
-    }
-  }
-
-  if (byEnclosure.length > 1) {
-    return { outcome: 'ambiguous', source: 'enclosure', count: byEnclosure.length }
-  }
-
-  return { outcome: 'pass' }
+  return matchBySignal(context, { signal: 'enclosure', key: 'enclosureHash', narrowingKeys: [] })
 }
 
 // Match strategy: title (no disambiguation, no hasStrongHash guard: that stays in
 // selectMatchingItem).
 export const matchByTitle = (context: MatchStrategyContext): MatchStrategyResult => {
-  const { incoming, candidates, filtered } = context
-
-  if (!incoming.titleHash) {
-    return { outcome: 'pass' }
-  }
-
-  const byTitle = filtered(
-    'title',
-    candidates.filter((candidate) => {
-      return candidate.titleHash === incoming.titleHash
-    }),
-  )
-
-  if (byTitle.length === 1) {
-    return { outcome: 'matched', result: { match: byTitle[0], matchedBy: 'title' } }
-  }
-
-  if (byTitle.length > 1) {
-    return { outcome: 'ambiguous', source: 'title', count: byTitle.length }
-  }
-
-  return { outcome: 'pass' }
+  return matchBySignal(context, { signal: 'title', key: 'titleHash', narrowingKeys: [] })
 }
 
 // High-uniqueness channel: guid > link > enclosure > title.
