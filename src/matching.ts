@@ -139,9 +139,7 @@ export const changeFilter: UpdateFilter = {
   },
 }
 
-export const prematchCandidateFilters: Array<CandidateFilter> = [dateProximityFilter]
 export const classifyCandidateFilters: Array<CandidateFilter> = [dateProximityFilter]
-export const updateFilters: Array<UpdateFilter> = [changeFilter]
 
 // Apply all applicable candidate filters to a candidate list for a given source. Filters are
 // applied sequentially: each filter narrows the output of the previous.

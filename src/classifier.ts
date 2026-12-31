@@ -15,9 +15,7 @@ import {
   computeFeedProfile,
   computeMatchPolicy,
   isFragmentSibling,
-  prematchCandidateFilters,
   selectMatchingItem,
-  updateFilters,
 } from './matching.js'
 import { isMediaEnclosure } from './normalize.js'
 import type {
@@ -268,6 +266,19 @@ export const reconcileInserts = <T extends NewItem>(
   return { reconciledInserts, reconciledUpdates }
 }
 
+// The enclosure stays when nothing else identifies the item.
+const dropEnclosureHash = <T extends ItemHashes>(item: T): T => {
+  if (isNullish(item.enclosureHash)) {
+    return item
+  }
+
+  if (isNullish(item.guidHash) && isNullish(item.linkHash) && isNullish(item.titleHash)) {
+    return item
+  }
+
+  return { ...item, enclosureHash: null }
+}
+
 // How we treat enclosures:
 // - Default: the enclosure is changeable content, not identity. A swapped image is an update, not a
 //   new item. This is what fixes the duplicates.
@@ -284,19 +295,11 @@ export const excludeEnclosureFromIdentity = <
 >(
   item: T,
 ): T => {
-  if (isNullish(item.enclosureHash) || isNullish(item.enclosures)) {
+  if (isNullish(item.enclosures) || isMediaEnclosure(item.enclosures)) {
     return item
   }
 
-  if (isMediaEnclosure(item.enclosures)) {
-    return item
-  }
-
-  if (isNullish(item.guidHash) && isNullish(item.linkHash) && isNullish(item.titleHash)) {
-    return item
-  }
-
-  return { ...item, enclosureHash: null }
+  return dropEnclosureHash(item)
 }
 
 // When the candidate has raw enclosures, its enclosure exclusion is decided from their type, like
@@ -310,19 +313,11 @@ export const excludeCandidateEnclosure = (
     return excludeEnclosureFromIdentity(candidate)
   }
 
-  if (!isIncomingExcluded || isNullish(candidate.enclosureHash)) {
+  if (!isIncomingExcluded) {
     return candidate
   }
 
-  if (
-    isNullish(candidate.guidHash) &&
-    isNullish(candidate.linkHash) &&
-    isNullish(candidate.titleHash)
-  ) {
-    return candidate
-  }
-
-  return { ...candidate, enclosureHash: null }
+  return dropEnclosureHash(candidate)
 }
 
 type MatchFallbackInsertsContext<T extends NewItem> = {
@@ -548,7 +543,7 @@ export const classifyItems = async <T extends NewItem>(
       incoming: identityIncoming,
       candidates,
       matchPolicy,
-      candidateFilters: prematchCandidateFilters,
+      candidateFilters: classifyCandidateFilters,
     })
 
     if (!result || isSibling(incomingItem, result.match)) {
@@ -690,12 +685,10 @@ export const classifyItems = async <T extends NewItem>(
 
     claimedExistingIds.add(result.match.id)
 
-    const shouldUpdate = updateFilters.every((filter) => {
-      return filter.shouldUpdate({
-        existing: result.match,
-        incoming: item,
-        matchedBy: result.matchedBy,
-      })
+    const shouldUpdate = changeFilter.shouldUpdate({
+      existing: result.match,
+      incoming: item,
+      matchedBy: result.matchedBy,
     })
 
     if (shouldUpdate) {

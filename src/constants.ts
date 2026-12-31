@@ -10,7 +10,6 @@ import {
 import type {
   FingerprintLevel,
   FingerprintMeta,
-  HashKey,
   HashMeta,
   ItemHashes,
   MatchSignal,
@@ -139,9 +138,6 @@ export const fingerprintMeta: Array<FingerprintMeta> = hashMeta
   .map((meta) => {
     return { level: meta.level, key: meta.key, tag: meta.tag }
   })
-
-// All hash keys derived from hashMeta.
-export const hashKeys: Array<HashKey> = hashMeta.map((meta) => meta.key)
 
 // Signal-to-hash-key mapping for the matchable signals.
 export const signalHashKeys: Array<[MatchSignal, keyof ItemHashes]> = hashMeta
