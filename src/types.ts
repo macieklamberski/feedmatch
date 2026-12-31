@@ -38,6 +38,8 @@ export type IncomingItem<T extends NewItem = NewItem> = T & ItemHashes
 
 export type ExistingItem = ItemHashes & {
   id: ItemIdLike
+  // The title as stored by the caller. When present, a change to its letter case is an update.
+  title?: Nullish<string>
   publishedAt?: Date
   // Raw enclosures as stored by the caller. When present, the classifier checks their type to
   // decide whether the stored item's enclosure counts toward identity or is excluded from it. When

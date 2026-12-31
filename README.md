@@ -40,6 +40,7 @@ const { inserts, updates } = await classifyItems({
       linkHash: '08beb303...',
       titleHash: 'b94d27b9...',
       // ... other hash fields
+      title: 'Hello World', // Optional. Turns a change to the title's letter case into an update.
     },
   ],
 })
@@ -67,7 +68,7 @@ const { inserts, updates } = await classifyItems({
 | 5 | Deduplicate | Incoming items sharing a fingerprint are collapsed so duplicates within the same batch don't produce multiple inserts. |
 | 6 | Screen | Match candidates must share the incoming item's fingerprint at the feed's level. When none does, a candidate agreeing on a feed-unique guid passes, so edits on a stable guid become updates. When several items of a scan share the guid, the candidate must also agree on a link, enclosure or guid fragment that only this item has. |
 | 7 | Match | Each incoming item is run through a strategy chain against the screened existing items, with candidate filters to reject false positives: guid → link → enclosure → title when links are trusted, guid → enclosure → link → title otherwise. Guid matches on a trusted-guid feed are exempt from the date proximity window, so republished items with a bumped date stay updates. A match with another guid fragment and another link is rejected, as for two comments on one post, when both items carry a date and one of these holds: an incoming guid fragment is already stored, or the dates differ and no incoming item kept its title under a new guid fragment. An item that had no title and still has none kept its title. |
-| 8 | Classify | Matched items become updates when any hash differs, or when the incoming item carries a publishedAt that differs from the stored one; unmatched items become inserts. An item with several stored copies and no clear match changes nothing when one of the copies equals it. One scan updates a stored item at most once: a second item that matches it becomes an insert. |
+| 8 | Classify | Matched items become updates when any hash differs, when the title differs only in letter case from the `title` of the existing item, or when the incoming item carries a publishedAt that differs from the stored one; unmatched items become inserts. An item with several stored copies and no clear match changes nothing when one of the copies equals it. One scan updates a stored item at most once: a second item that matches it becomes an insert. |
 | 9 | Reconcile | Inserts with the title, text and enclosure of an existing item are reclassified as updates when only their guid changed, handling feeds with unstable identifiers. When only the guid's fragment changed, both must also carry the same date. A link that changed only its fragment counts as unchanged. An insert with a changed link is reclassified only when neither item has a guid, or when each item's guid is its link. It then also needs content or a summary, and the same date when both sides carry one. Several stored copies that all match by link narrow to the most recent one. |
 | 10 | Fallback | Optional. Remaining inserts are offered to your `fallbackMatchFn` together with nearby existing items, so you can plug in any matching logic. |
 

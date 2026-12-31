@@ -17,7 +17,7 @@ import {
   isFragmentSibling,
   selectMatchingItem,
 } from './matching.js'
-import { isMediaEnclosure } from './normalize.js'
+import { isMediaEnclosure, isRecased } from './normalize.js'
 import type {
   ClassifyItemsInput,
   ClassifyItemsResult,
@@ -666,7 +666,7 @@ export const classifyItems = async <T extends NewItem>(
       matchedBy: result.matchedBy,
     })
 
-    if (shouldUpdate) {
+    if (shouldUpdate || isRecased(result.match.title, item.title)) {
       updates.push({
         item,
         fingerprintHash,

@@ -219,6 +219,14 @@ export const normalizeTextForHashing = (text: Nullish<string>): string | undefin
   return collapseWhitespace(text)?.normalize('NFC').toLowerCase()
 }
 
+// titleHash is lowercased for matching, so a title fixed only in its letter case keeps it.
+export const isRecased = (existing: Nullish<string>, incoming: Nullish<string>): boolean => {
+  const before = collapseWhitespace(existing)
+  const after = collapseWhitespace(incoming)
+
+  return before !== after && before?.toLowerCase() === after?.toLowerCase()
+}
+
 // Normalize HTML content for hashing (summary, content). Keeps letter case and tags: these hashes
 // drive change detection, and a publisher's fix can be a case-only edit inside an attribute (a
 // wrongly-cased image URL that 404s on a case-sensitive server). Lowercasing made such fixes
