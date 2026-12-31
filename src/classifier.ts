@@ -49,9 +49,10 @@ const bodyHashKeys: Array<keyof ItemHashes> = ['contentHash', 'summaryHash']
 // 1. GUID changed, link matches (non-null) → merge, update the guid.
 // 2. Both GUIDs null, link differs → merge, update the link.
 //
-// publishedAt must agree only for case 2 and the domain migration below, where the text is the only
-// evidence. A shared link with byte-identical text is the same post whatever the date says, and
-// some feeds stamp every item with the render time.
+// publishedAt must agree for case 2 and the domain migration below, where the text is the only
+// evidence, and for case 1 when the GUIDs differ only by their fragment. Otherwise a shared link
+// with byte-identical text is the same post whatever the date says, and some feeds stamp every item
+// with the render time.
 export const findReconciliationCandidate = (
   incoming: IncomingItem,
   existing: ExistingItem,
@@ -77,7 +78,12 @@ export const findReconciliationCandidate = (
     return
   }
 
-  const isGuidMatch = incoming.guidHash === existing.guidHash
+  const isSameDate =
+    isPresent(incoming.publishedAt) &&
+    incoming.publishedAt.getTime() === existing.publishedAt?.getTime()
+  const isGuidMatch =
+    incoming.guidHash === existing.guidHash &&
+    (incoming.guidFragmentHash === existing.guidFragmentHash || !isSameDate)
   const isLinkMatch = incoming.linkHash === existing.linkHash
 
   // Case 1: GUID differs, link is the same.
@@ -506,11 +512,25 @@ export const classifyItems = async <T extends NewItem>(
   const matchPolicy = computeMatchPolicy(feedProfile, { dateProximityDays })
 
   // Some sites generate every anchor anew on each build. A new fragment names another item only on a
-  // feed that still has a stored one.
+  // feed that still has a stored one, or when its date is new too and no item of the scan kept its
+  // title under a new fragment.
   const storedFragments = new Set(existingItems.map((item) => item.guidFragmentHash))
   const hasStableFragments = incomingItems.some((item) => {
     return isPresent(item.guidFragmentHash) && storedFragments.has(item.guidFragmentHash)
   })
+  const toTitleKey = (item: ItemHashes) => `${item.guidHash}|${item.titleHash}`
+  const storedTitles = new Set(existingItems.map(toTitleKey))
+  const hasRenewedFragments = incomingItems.some((item) => {
+    return isPresent(item.guidFragmentHash) && storedTitles.has(toTitleKey(item))
+  })
+  const isSibling = (incoming: IncomingItem, existing: ExistingItem): boolean => {
+    const hasOtherDate = incoming.publishedAt?.getTime() !== existing.publishedAt?.getTime()
+
+    return (
+      isFragmentSibling(incoming, existing) &&
+      (hasStableFragments || (hasOtherDate && !hasRenewedFragments))
+    )
+  }
 
   // Pre-match: find existing items that are true updates and exclude them from the level collision
   // set. A match is "strong enough" when it's by guid, enclosure, or title: those are unambiguously
@@ -531,7 +551,7 @@ export const classifyItems = async <T extends NewItem>(
       candidateFilters: prematchCandidateFilters,
     })
 
-    if (!result || (hasStableFragments && isFragmentSibling(incomingItem, result.match))) {
+    if (!result || isSibling(incomingItem, result.match)) {
       continue
     }
 
@@ -649,11 +669,7 @@ export const classifyItems = async <T extends NewItem>(
 
     // Two items can match one stored item on different fields. A second update would overwrite the
     // first, and the lost item would be inserted a scan late.
-    if (
-      !result ||
-      claimedExistingIds.has(result.match.id) ||
-      (hasStableFragments && isFragmentSibling(item, result.match))
-    ) {
+    if (!result || claimedExistingIds.has(result.match.id) || isSibling(item, result.match)) {
       // Several stored copies are no clear match, but one equal to the item means it is stored,
       // unless this scan overwrites that copy.
       const storedCopy = levelFilteredCandidates.find((existing) => {
