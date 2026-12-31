@@ -15,9 +15,7 @@ import {
   computeFeedProfile,
   computeMatchPolicy,
   isFragmentSibling,
-  prematchCandidateFilters,
   selectMatchingItem,
-  updateFilters,
 } from './matching.js'
 import { isMediaEnclosure } from './normalize.js'
 import type {
@@ -147,27 +145,23 @@ export const hasAmbiguousIdentity = (
   })
 }
 
-type ReconciliationCandidate = { existing: ExistingItem; result: MatchResult }
-
 // Rows that all share the incoming link and its content are copies of one post, left behind by
 // scans that could not reconcile them, so the most recent one takes the merge. Without a link in
-// common the text is all that separates two posts, and those candidates are left to phase 2.
-const narrowToLatestCopy = (
-  candidates: Array<ReconciliationCandidate>,
-): Array<ReconciliationCandidate> => {
-  if (candidates.length < 2 || candidates.some(({ result }) => result.matchedBy !== 'link')) {
-    return candidates
+// common the text is all that separates two posts, so several of those are no match.
+const selectLatestCopy = (candidates: Array<MatchResult>): MatchResult | undefined => {
+  if (candidates.length > 1 && candidates.some(({ matchedBy }) => matchedBy !== 'link')) {
+    return
   }
 
   let latest = candidates[0]
 
   for (const candidate of candidates.slice(1)) {
-    if (isLaterCopy(candidate.existing, latest.existing)) {
+    if (isLaterCopy(candidate.match, latest.match)) {
       latest = candidate
     }
   }
 
-  return [latest]
+  return latest
 }
 
 // Copies of one post can share a date when only the guid rotates, so the id breaks the tie. Ids
@@ -187,6 +181,46 @@ const isLaterCopy = (candidate: ExistingItem, latest: ExistingItem): boolean => 
   return String(candidate.id) > String(latest.id)
 }
 
+type SplitInsertsResult<T extends NewItem> = {
+  inserts: Array<InsertAction<T>>
+  updates: Array<UpdateAction<T>>
+}
+
+// Turn each matched insert into an update, unless another insert matches the same existing item.
+const splitInserts = <T extends NewItem>(
+  inserts: Array<InsertAction<T>>,
+  matches: Array<MatchResult | undefined>,
+): SplitInsertsResult<T> => {
+  const insertCountByTarget = new Map<ItemIdLike, number>()
+
+  for (const result of matches) {
+    if (result) {
+      const count = insertCountByTarget.get(result.match.id) ?? 0
+      insertCountByTarget.set(result.match.id, count + 1)
+    }
+  }
+
+  const split: SplitInsertsResult<T> = { inserts: [], updates: [] }
+
+  for (const [index, insert] of inserts.entries()) {
+    const result = matches[index]
+
+    if (!result || insertCountByTarget.get(result.match.id) !== 1) {
+      split.inserts.push(insert)
+      continue
+    }
+
+    split.updates.push({
+      item: insert.item,
+      fingerprintHash: insert.fingerprintHash,
+      existingItemId: result.match.id,
+      matchedBy: result.matchedBy,
+    })
+  }
+
+  return split
+}
+
 // Reclassify inserts that are identical to an existing item except for guid or link. Handles feeds
 // with unstable identifiers that the fingerprint system cannot match. Treats ambiguous matches
 // (multiple candidates for one insert, or multiple inserts targeting the same existing item) as
@@ -198,74 +232,43 @@ export const reconcileInserts = <T extends NewItem>(
 ): ReconcileInsertsResult<T> => {
   const identityHashes = collectIdentityHashes(existingItems)
 
-  // Phase 1: collect all eligible candidates for each insert.
-  const candidatesByInsert = new Map<number, Array<ReconciliationCandidate>>()
-
-  for (let i = 0; i < inserts.length; i++) {
-    const candidates: Array<ReconciliationCandidate> = []
+  const findReconciliation = ({ item }: InsertAction<T>): MatchResult | undefined => {
+    const candidates: Array<MatchResult> = []
 
     for (const existing of existingItems) {
       if (claimedExistingIds.has(existing.id)) {
         continue
       }
 
-      const result = findReconciliationCandidate(inserts[i].item, existing)
+      const result = findReconciliationCandidate(item, existing)
 
-      if (!result) {
-        continue
+      if (result && !hasAmbiguousIdentity(item, existing, identityHashes)) {
+        candidates.push(result)
       }
-
-      if (hasAmbiguousIdentity(inserts[i].item, existing, identityHashes)) {
-        continue
-      }
-
-      candidates.push({ existing, result })
     }
 
-    candidatesByInsert.set(i, narrowToLatestCopy(candidates))
+    return selectLatestCopy(candidates)
   }
 
-  // Phase 2: resolve. Only reconcile when both insert and target are uniquely determined (exactly 1
-  // candidate, no competing inserts).
-  const insertsByTarget = new Map<ItemIdLike, Array<number>>()
-
-  for (const [insertIndex, candidates] of candidatesByInsert) {
-    if (candidates.length === 1) {
-      const targetId = candidates[0].existing.id
-      const list = insertsByTarget.get(targetId) ?? []
-      list.push(insertIndex)
-      insertsByTarget.set(targetId, list)
-    }
-  }
-
-  const reconciledInserts: Array<InsertAction<T>> = []
-  const reconciledUpdates: Array<UpdateAction<T>> = []
-
-  for (let i = 0; i < inserts.length; i++) {
-    const candidates = candidatesByInsert.get(i) ?? []
-
-    if (candidates.length !== 1) {
-      reconciledInserts.push(inserts[i])
-      continue
-    }
-
-    const { result } = candidates[0]
-    const competingInserts = insertsByTarget.get(result.match.id) ?? []
-
-    if (competingInserts.length > 1) {
-      reconciledInserts.push(inserts[i])
-      continue
-    }
-
-    reconciledUpdates.push({
-      item: inserts[i].item,
-      fingerprintHash: inserts[i].fingerprintHash,
-      existingItemId: result.match.id,
-      matchedBy: result.matchedBy,
-    })
-  }
+  const { inserts: reconciledInserts, updates: reconciledUpdates } = splitInserts(
+    inserts,
+    inserts.map(findReconciliation),
+  )
 
   return { reconciledInserts, reconciledUpdates }
+}
+
+// The enclosure stays when nothing else identifies the item.
+const dropEnclosureHash = <T extends ItemHashes>(item: T): T => {
+  if (isNullish(item.enclosureHash)) {
+    return item
+  }
+
+  if (isNullish(item.guidHash) && isNullish(item.linkHash) && isNullish(item.titleHash)) {
+    return item
+  }
+
+  return { ...item, enclosureHash: null }
 }
 
 // How we treat enclosures:
@@ -284,19 +287,15 @@ export const excludeEnclosureFromIdentity = <
 >(
   item: T,
 ): T => {
-  if (isNullish(item.enclosureHash) || isNullish(item.enclosures)) {
+  if (
+    isNullish(item.enclosureHash) ||
+    isNullish(item.enclosures) ||
+    isMediaEnclosure(item.enclosures)
+  ) {
     return item
   }
 
-  if (isMediaEnclosure(item.enclosures)) {
-    return item
-  }
-
-  if (isNullish(item.guidHash) && isNullish(item.linkHash) && isNullish(item.titleHash)) {
-    return item
-  }
-
-  return { ...item, enclosureHash: null }
+  return dropEnclosureHash(item)
 }
 
 // When the candidate has raw enclosures, its enclosure exclusion is decided from their type, like
@@ -310,19 +309,11 @@ export const excludeCandidateEnclosure = (
     return excludeEnclosureFromIdentity(candidate)
   }
 
-  if (!isIncomingExcluded || isNullish(candidate.enclosureHash)) {
+  if (!isIncomingExcluded) {
     return candidate
   }
 
-  if (
-    isNullish(candidate.guidHash) &&
-    isNullish(candidate.linkHash) &&
-    isNullish(candidate.titleHash)
-  ) {
-    return candidate
-  }
-
-  return { ...candidate, enclosureHash: null }
+  return dropEnclosureHash(candidate)
 }
 
 type MatchFallbackInsertsContext<T extends NewItem> = {
@@ -347,7 +338,7 @@ export const matchFallbackInserts = async <T extends NewItem>(
   const windowMs = context.fallbackWindowDays * 24 * 60 * 60 * 1000
   const identityHashes = collectIdentityHashes(context.existingItems)
 
-  const findFallbackMatch = async (insert: InsertAction<T>): Promise<ItemIdLike | undefined> => {
+  const findFallbackMatch = async (insert: InsertAction<T>): Promise<MatchResult | undefined> => {
     const incomingTime = insert.item.publishedAt?.getTime()
 
     if (isNullish(incomingTime)) {
@@ -383,38 +374,17 @@ export const matchFallbackInserts = async <T extends NewItem>(
     // offered candidates would bypass the guards above.
     const matched = candidates.find((candidate) => String(candidate.id) === String(matchedId))
 
-    return matched?.id
-  }
-
-  const matchedIds = await Promise.all(context.inserts.map(findFallbackMatch))
-  const insertCountByTarget = new Map<ItemIdLike, number>()
-
-  for (const matchedId of matchedIds) {
-    if (isPresent(matchedId)) {
-      insertCountByTarget.set(matchedId, (insertCountByTarget.get(matchedId) ?? 0) + 1)
-    }
-  }
-
-  const fallbackInserts: Array<InsertAction<T>> = []
-  const fallbackUpdates: Array<UpdateAction<T>> = []
-
-  for (let i = 0; i < context.inserts.length; i++) {
-    const matchedId = matchedIds[i]
-
-    if (isNullish(matchedId) || insertCountByTarget.get(matchedId) !== 1) {
-      fallbackInserts.push(context.inserts[i])
-      continue
+    if (!matched) {
+      return
     }
 
-    fallbackUpdates.push({
-      item: context.inserts[i].item,
-      fingerprintHash: context.inserts[i].fingerprintHash,
-      existingItemId: matchedId,
-      matchedBy: 'fallback',
-    })
+    return { match: matched, matchedBy: 'fallback' }
   }
 
-  return { fallbackInserts, fallbackUpdates }
+  const matches = await Promise.all(context.inserts.map(findFallbackMatch))
+  const { inserts, updates } = splitInserts(context.inserts, matches)
+
+  return { fallbackInserts: inserts, fallbackUpdates: updates }
 }
 
 // Score an item by how many hash slots are populated, weighted by signal strength.
@@ -548,7 +518,7 @@ export const classifyItems = async <T extends NewItem>(
       incoming: identityIncoming,
       candidates,
       matchPolicy,
-      candidateFilters: prematchCandidateFilters,
+      candidateFilters: classifyCandidateFilters,
     })
 
     if (!result || isSibling(incomingItem, result.match)) {
@@ -690,12 +660,10 @@ export const classifyItems = async <T extends NewItem>(
 
     claimedExistingIds.add(result.match.id)
 
-    const shouldUpdate = updateFilters.every((filter) => {
-      return filter.shouldUpdate({
-        existing: result.match,
-        incoming: item,
-        matchedBy: result.matchedBy,
-      })
+    const shouldUpdate = changeFilter.shouldUpdate({
+      existing: result.match,
+      incoming: item,
+      matchedBy: result.matchedBy,
     })
 
     if (shouldUpdate) {
