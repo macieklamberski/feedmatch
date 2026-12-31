@@ -48,49 +48,6 @@ export const resolveFingerprintLevel = (
   allItemHashes: Array<ItemHashes>,
   currentLevel?: FingerprintLevel,
 ): FingerprintLevel => {
-  const maxLevelIndex = fingerprintMeta.length - 1
-
-  // Precompute fingerprints for every item at every level in one pass. Each entry is built
-  // incrementally by extending the prefix string, producing the same output as buildFingerprint but
-  // without repeated Map lookups, .some() checks, or .map().join() per level.
-  const allFingerprints: Array<Array<string | undefined>> = []
-
-  for (const hashes of allItemHashes) {
-    const perLevel: Array<string | undefined> = []
-    let prefix = ''
-    let hasAny = false
-
-    for (let i = 0; i < fingerprintMeta.length; i++) {
-      const entry = fingerprintMeta[i]
-      const value = hashes[entry.key]
-
-      if (value) {
-        hasAny = true
-      }
-
-      if (i > 0) {
-        prefix += '|'
-      }
-
-      prefix += `${entry.tag}:${value ?? ''}`
-      perLevel.push(hasAny ? prefix : undefined)
-    }
-
-    allFingerprints.push(perLevel)
-  }
-
-  // Count items identifiable at max level (title). A valid level must identify the same number:
-  // otherwise some items become unidentifiable.
-  let maxIdentifiable = 0
-
-  for (const fingerprints of allFingerprints) {
-    if (fingerprints[maxLevelIndex] !== undefined) {
-      maxIdentifiable++
-    }
-  }
-
-  // Validate before the no-identifiable-items return so an invalid level throws instead of leaking
-  // through into the result.
   const startIndex = currentLevel
     ? fingerprintMeta.findIndex((entry) => entry.level === currentLevel)
     : 0
@@ -99,32 +56,34 @@ export const resolveFingerprintLevel = (
     throw new Error(t(locales.errors.invalidFingerprintLevel, { level: String(currentLevel) }))
   }
 
-  if (maxIdentifiable === 0) {
+  const identifiableItems = allItemHashes.filter((hashes) => {
+    return fingerprintMeta.some((entry) => hashes[entry.key])
+  })
+
+  if (identifiableItems.length === 0) {
     return currentLevel ?? 'title'
   }
 
-  for (let index = startIndex; index < fingerprintMeta.length; index++) {
-    const keys = new Set<string>()
-    let hasCollision = false
+  // The fingerprints grow by one hash per level. Building each level anew through buildFingerprint
+  // is several times slower.
+  const fingerprints = identifiableItems.map(() => '')
 
-    for (const fingerprints of allFingerprints) {
-      const key = fingerprints[index]
+  for (const [levelIndex, { key, level, tag }] of fingerprintMeta.entries()) {
+    const distinct = new Set<string>()
 
-      if (!key) {
-        continue
+    for (const [itemIndex, hashes] of identifiableItems.entries()) {
+      if (hashes[key]) {
+        fingerprints[itemIndex] += `|${tag}:${hashes[key]}`
       }
 
-      if (keys.has(key)) {
-        hasCollision = true
-        break
+      if (fingerprints[itemIndex]) {
+        distinct.add(fingerprints[itemIndex])
       }
-
-      keys.add(key)
     }
 
     // Valid level: no collisions AND full coverage of identifiable items.
-    if (!hasCollision && keys.size >= maxIdentifiable) {
-      return fingerprintMeta[index].level
+    if (levelIndex >= startIndex && distinct.size === identifiableItems.length) {
+      return level
     }
   }
 
