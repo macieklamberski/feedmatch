@@ -30,6 +30,15 @@ import type {
 
 const hashRegex = /^[a-f0-9]{32}$/
 
+const recasedTitles: Array<string> = ['Hello World', ' Hello  World ']
+
+const unchangedStoredTitles: Array<string | undefined> = [
+  'Tom &amp; Jerry',
+  ' Tom  &amp; Jerry ',
+  'Tom & Jerry', // Decoded by the caller before storing.
+  undefined, // Not passed by the caller.
+]
+
 const makeHashes = (overrides: Partial<ItemHashes> = {}): ItemHashes => {
   return {
     guidHash: null,
@@ -2119,6 +2128,76 @@ describe('classifyItems', () => {
             matchedBy: 'guid',
           },
         ],
+        fingerprintLevel: 'guid',
+      }
+
+      expect(await classifyItems(value)).toEqual(expected)
+    })
+
+    it.each(recasedTitles)(
+      'should update a stored "hello world" when the title is %p',
+      async (title) => {
+        const value: ClassifyItemsInput = {
+          newItems: [{ guid: 'guid-1', title }],
+          existingItems: [
+            { ...makeMatchable({ guid: 'guid-1', title: 'hello world' }), title: 'hello world' },
+          ],
+        }
+        const expected: ClassifyItemsResult = {
+          inserts: [],
+          updates: [
+            {
+              item: {
+                guid: 'guid-1',
+                title,
+                ...computeItemHashes({ guid: 'guid-1', title }),
+              },
+              fingerprintHash: expect.stringMatching(hashRegex),
+              existingItemId: 'item-1',
+              matchedBy: 'guid',
+            },
+          ],
+          fingerprintLevel: 'guid',
+        }
+
+        expect(await classifyItems(value)).toEqual(expected)
+      },
+    )
+
+    it.each(unchangedStoredTitles)(
+      'should not update when the stored title is %p',
+      async (title) => {
+        const value: ClassifyItemsInput = {
+          newItems: [{ guid: 'guid-1', title: 'Tom &amp; Jerry' }],
+          existingItems: [
+            { ...makeMatchable({ guid: 'guid-1', title: 'Tom &amp; Jerry' }), title },
+          ],
+        }
+        const expected: ClassifyItemsResult = {
+          inserts: [],
+          updates: [],
+          fingerprintLevel: 'guid',
+        }
+
+        expect(await classifyItems(value)).toEqual(expected)
+      },
+    )
+
+    it('should not insert a title that differs only in letter case from two stored copies', async () => {
+      const stored: NewItem = {
+        guid: 'guid-1',
+        title: 'hello world',
+      }
+      const value: ClassifyItemsInput = {
+        newItems: [{ guid: 'guid-1', title: 'Hello World' }],
+        existingItems: [
+          { ...makeMatchable({ id: 'existing-1', ...stored }), title: 'hello world' },
+          { ...makeMatchable({ id: 'existing-2', ...stored }), title: 'hello world' },
+        ],
+      }
+      const expected: ClassifyItemsResult = {
+        inserts: [],
+        updates: [],
         fingerprintLevel: 'guid',
       }
 
