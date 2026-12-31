@@ -287,7 +287,11 @@ export const excludeEnclosureFromIdentity = <
 >(
   item: T,
 ): T => {
-  if (isNullish(item.enclosures) || isMediaEnclosure(item.enclosures)) {
+  if (
+    isNullish(item.enclosureHash) ||
+    isNullish(item.enclosures) ||
+    isMediaEnclosure(item.enclosures)
+  ) {
     return item
   }
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Nullish, setKey, t } from 'trousse'
+import { isPresent, type Nullish, setKey, t } from 'trousse'
 import { fingerprintMeta, fingerprintPrefixByLevel, hashMeta } from './constants.js'
 import locales from './locales.json' with { type: 'json' }
 import type { FingerprintLevel, ItemHashes, MatchUrlFn, NewItem } from './types.js'
@@ -56,33 +56,18 @@ export const resolveFingerprintLevel = (
     throw new Error(t(locales.errors.invalidFingerprintLevel, { level: String(currentLevel) }))
   }
 
-  const identifiableItems = allItemHashes.filter((hashes) => {
-    return fingerprintMeta.some((entry) => hashes[entry.key])
-  })
+  const identifiableItems = allItemHashes.filter((hashes) => buildFingerprint(hashes, 'title'))
 
   if (identifiableItems.length === 0) {
     return currentLevel ?? 'title'
   }
 
-  // The fingerprints grow by one hash per level. Building each level anew through buildFingerprint
-  // is several times slower.
-  const fingerprints = identifiableItems.map(() => '')
-
-  for (const [levelIndex, { key, level, tag }] of fingerprintMeta.entries()) {
-    const distinct = new Set<string>()
-
-    for (const [itemIndex, hashes] of identifiableItems.entries()) {
-      if (hashes[key]) {
-        fingerprints[itemIndex] += `|${tag}:${hashes[key]}`
-      }
-
-      if (fingerprints[itemIndex]) {
-        distinct.add(fingerprints[itemIndex])
-      }
-    }
+  for (const { level } of fingerprintMeta.slice(startIndex)) {
+    const fingerprints = identifiableItems.map((hashes) => buildFingerprint(hashes, level))
+    const distinct = new Set(fingerprints.filter(isPresent))
 
     // Valid level: no collisions AND full coverage of identifiable items.
-    if (levelIndex >= startIndex && distinct.size === identifiableItems.length) {
+    if (distinct.size === identifiableItems.length) {
       return level
     }
   }
