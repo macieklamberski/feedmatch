@@ -30,6 +30,8 @@ import type {
 
 const hashRegex = /^[a-f0-9]{32}$/
 
+const recasedTitles: Array<string> = ['Hello World', ' Hello  World ']
+
 const unchangedStoredTitles: Array<string | undefined> = [
   'Tom &amp; Jerry',
   ' Tom  &amp; Jerry ',
@@ -2132,32 +2134,35 @@ describe('classifyItems', () => {
       expect(await classifyItems(value)).toEqual(expected)
     })
 
-    it('should update when title differs only in letter case', async () => {
-      const value: ClassifyItemsInput = {
-        newItems: [{ guid: 'guid-1', title: 'Hello World' }],
-        existingItems: [
-          { ...makeMatchable({ guid: 'guid-1', title: 'hello world' }), title: 'hello world' },
-        ],
-      }
-      const expected: ClassifyItemsResult = {
-        inserts: [],
-        updates: [
-          {
-            item: {
-              guid: 'guid-1',
-              title: 'Hello World',
-              ...computeItemHashes({ guid: 'guid-1', title: 'Hello World' }),
+    it.each(recasedTitles)(
+      'should update a stored "hello world" when the title is %p',
+      async (title) => {
+        const value: ClassifyItemsInput = {
+          newItems: [{ guid: 'guid-1', title }],
+          existingItems: [
+            { ...makeMatchable({ guid: 'guid-1', title: 'hello world' }), title: 'hello world' },
+          ],
+        }
+        const expected: ClassifyItemsResult = {
+          inserts: [],
+          updates: [
+            {
+              item: {
+                guid: 'guid-1',
+                title,
+                ...computeItemHashes({ guid: 'guid-1', title }),
+              },
+              fingerprintHash: expect.stringMatching(hashRegex),
+              existingItemId: 'item-1',
+              matchedBy: 'guid',
             },
-            fingerprintHash: expect.stringMatching(hashRegex),
-            existingItemId: 'item-1',
-            matchedBy: 'guid',
-          },
-        ],
-        fingerprintLevel: 'guid',
-      }
+          ],
+          fingerprintLevel: 'guid',
+        }
 
-      expect(await classifyItems(value)).toEqual(expected)
-    })
+        expect(await classifyItems(value)).toEqual(expected)
+      },
+    )
 
     it.each(unchangedStoredTitles)(
       'should not update when the stored title is %p',

@@ -40,7 +40,7 @@ const { inserts, updates } = await classifyItems({
       linkHash: '08beb303...',
       titleHash: 'b94d27b9...',
       // ... other hash fields
-      title: 'Hello World', // Optional. Turns a change to the title's letter case into an update.
+      title: 'Hello World', // Optional, in the letter case the feed sent. A change to it is an update.
     },
   ],
 })
